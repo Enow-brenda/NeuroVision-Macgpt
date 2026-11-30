@@ -2,7 +2,7 @@
 
 NeuroVision-SN is a bilingual (English/French) deep-learning dashboard built with Flask and PyTorch. It brings two models into one clean interface:
 
-1. **Skin disease classification** — upload a skin image and receive a four-class prediction with confidence scores.
+1. **Skin disease classification** — upload a skin image and receive a prediction with confidence scores.
 2. **Microsoft stock forecasting** — view recent adjusted-close history and a 20-business-day GRU forecast with a safe fallback.
 
 The project was built as a master's deep-learning project and includes a reproducible Jupyter notebook for the skin classifier, local model checkpoints, a responsive web UI, and Render deployment configuration.
@@ -12,7 +12,7 @@ The project was built as a master's deep-learning project and includes a reprodu
 ## Features
 
 - Drag-and-drop image upload with live preview
-- MobileNetV3-Large skin classifier with per-class probabilities
+- Checkpoint-driven transfer CNN classifier with per-class probabilities
 - CPU-only inference; no GPU required
 - 20-business-day Microsoft forecast chart and table
 - Automatic fallback to a flat baseline when the GRU output is unrealistic or unavailable
@@ -50,7 +50,7 @@ NeuroVision-SN/
 │           ├── Monkeypox/
 │           └── Normal/
 ├── models/
-│   └── skin_model.pt          # Deployed MobileNetV3 skin checkpoint
+│   └── skin_model.pt          # Deployed skin checkpoint (current: DenseNet121)
 ├── notebooks/
 │   └── CNN_skin_classification.ipynb
 └── render.yaml
@@ -106,18 +106,10 @@ Open <http://localhost:5000>. Set `PORT` to use a different port, or `FLASK_DEBU
 - Audited **1,429 raw images** across `Chickenpox`, `Measles`, `Monkeypox`, and `Normal`
 - Removed exact duplicates and grouped near-duplicates with perceptual hashing, leaving **775 unique photo groups**
 - Built a leakage-safe split with `StratifiedGroupKFold`: **545 train / 116 validation / 114 test**
-- Compared a scratch CNN against MobileNetV3-Large, EfficientNet-B0, DenseNet121, and ResNet18
-- Selected MobileNetV3-Large as the deployed model
+- Compared scratch and transfer models (MobileNet variants, EfficientNet-B0, DenseNet121, ResNet18)
+- Selected and fine-tuned **DenseNet121** as the deployed model
 
-Selected validation results:
-
-| Model | Accuracy | Macro F1 | ROC-AUC |
-|---|---:|---:|---:|
-| Scratch CNN | 0.586 | 0.539 | 0.811 |
-| MobileNetV3-Large (selected) | 0.905 | 0.880 | 0.975 |
-| MobileNetV3 fine-tuned (not selected) | 0.897 | 0.876 | 0.977 |
-
-The deployed checkpoint uses 224×224 inputs, ImageNet normalization, a replaced `Linear(1280 -> 4)` classifier head, and approximately 4.2 million parameters. The API reports the architecture and checkpoint metadata with every prediction.
+The Flask app loads `models/skin_model.pt` dynamically from checkpoint metadata (`arch`, `classes`, `img_size`, `mean`, `std`), so swapping to another compatible checkpoint does not require code changes. The API reports architecture and checkpoint metadata with every prediction.
 
 ### Microsoft stock forecast
 
@@ -153,8 +145,9 @@ Example prediction response:
     "Normal": 0.9821
   },
   "model": "skin_model.pt",
-  "arch": "mobilenet_v3",
-  "val_f1": null,
+  "arch": "densenet121",
+  "arch_label": "DenseNet121",
+  "val_f1": 0.8861,
   "filename": "example.jpg"
 }
 ```

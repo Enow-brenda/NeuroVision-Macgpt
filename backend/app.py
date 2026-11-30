@@ -16,7 +16,7 @@ from torchvision import models, transforms
 ROOT = Path(__file__).resolve().parent.parent
 ARTIFACTS = ROOT / "data" / "stock"
 STOCK_CSV = ARTIFACTS / "MSFT_daily.csv"
-SKIN_MODEL_PATH = ROOT / "models" / "skin_model.pt"
+SKIN_MODEL_PATH = Path(os.environ.get("SKIN_MODEL_PATH", str(ROOT / "models" / "skin_model.pt")))
 DEVICE = torch.device("cpu")
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
@@ -32,10 +32,10 @@ TRANSLATIONS = {
         "hero_title": "Two models. One clean workspace.",
         "hero_text": "Upload a skin image for a CNN diagnosis preview, or generate Microsoft's next 20 business-day prices with a GRU forecast.",
         "badge_pytorch": "PyTorch",
-        "badge_cnn": "MobileNetV3",
+        "badge_cnn": "CNN model",
         "badge_gru": "GRU forecast",
         "skin_title": "Skin disease classifier",
-        "skin_subtitle": "MobileNetV3-Large transfer model trained on the local skin dataset",
+        "skin_subtitle": "Transfer CNN trained on the local skin dataset",
         "skin_drop": "Drop an image here or click to browse",
         "skin_hint": "PNG, JPG or WEBP · max 8 MB",
         "skin_button": "Analyze image",
@@ -63,9 +63,6 @@ TRANSLATIONS = {
         "error_forecast": "Forecast is temporarily unavailable.",
         "invalid_file": "Please choose a PNG, JPG or WEBP image.",
         "no_file": "Please choose an image first.",
-        "model_scratch": "Scratch CNN",
-        "model_mobilenet": "MobileNetV3",
-        "model_transfer": "Transfer CNN",
         "model_missing": "No checkpoint found yet",
         "baseline_fallback": "Flat baseline fallback",
         "saved_output": "Saved notebook output",
@@ -82,10 +79,10 @@ TRANSLATIONS = {
         "hero_title": "Deux modèles. Un espace propre.",
         "hero_text": "Déposez une image de peau pour un aperçu CNN, ou générez les 20 prochains jours boursiers de Microsoft avec un GRU.",
         "badge_pytorch": "PyTorch",
-        "badge_cnn": "MobileNetV3",
+        "badge_cnn": "Modèle CNN",
         "badge_gru": "Prévision GRU",
         "skin_title": "Classificateur de maladies cutanées",
-        "skin_subtitle": "Modèle de transfert MobileNetV3-Large entraîné sur le jeu de données cutanées local",
+        "skin_subtitle": "Modèle CNN de transfert entraîné sur le jeu de données cutanées local",
         "skin_drop": "Déposez une image ici ou cliquez pour parcourir",
         "skin_hint": "PNG, JPG ou WEBP · max 8 Mo",
         "skin_button": "Analyser l'image",
@@ -113,9 +110,6 @@ TRANSLATIONS = {
         "error_forecast": "La prévision est temporairement indisponible.",
         "invalid_file": "Choisissez une image PNG, JPG ou WEBP.",
         "no_file": "Choisissez d'abord une image.",
-        "model_scratch": "CNN from scratch",
-        "model_mobilenet": "MobileNetV3",
-        "model_transfer": "CNN transfert",
         "model_missing": "Aucun checkpoint trouvé",
         "baseline_fallback": "Repli baseline constant",
         "saved_output": "Sortie notebook sauvegardée",
@@ -231,9 +225,65 @@ def allowed_file(filename: str) -> bool:
     return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
+ARCH_ALIASES = {
+    "mobilenet_v3_large": "mobilenet_v3",
+    "mobilenetv3": "mobilenet_v3",
+    "mobilenet_v3": "mobilenet_v3",
+    "mobilenet_v2": "mobilenet_v2",
+    "mobilenetv2": "mobilenet_v2",
+    "resnet18": "resnet18",
+    "densenet121": "densenet121",
+    "efficientnet_b0": "efficientnet_b0",
+    "efficientnet-b0": "efficientnet_b0",
+    "scratch_cnn": "SkinScratchCNN",
+    "skinscratchcnn": "SkinScratchCNN",
+}
+
+
+def normalize_arch(arch: str | None) -> str:
+    if not arch:
+        return "SkinScratchCNN"
+    return ARCH_ALIASES.get(str(arch).strip().lower(), str(arch))
+
+
+def infer_arch_from_state(state_dict: dict) -> str | None:
+    keys = list(state_dict.keys())
+    if not keys:
+        return None
+    if any(key.startswith("features.denseblock") for key in keys):
+        return "densenet121"
+    if any(key.startswith("features.0.0") or "classifier.3.weight" in key for key in keys):
+        if any("features.0.0" in key for key in keys):
+            return "mobilenet_v3"
+    if any(key.startswith("classifier.1.weight") and key.startswith("classifier.1.") for key in keys) and any(key.startswith("features.0.1") for key in keys):
+        return "efficientnet_b0"
+    if any(key.startswith("layer1.") and key == "fc.weight" for key in keys):
+        return "resnet18"
+    if any(key.startswith("features.0.0") for key in keys) and any(key == "classifier.1.weight" for key in keys):
+        return "mobilenet_v2"
+    if any(key.startswith("head.") and key.startswith("features.") for key in keys):
+        return "SkinScratchCNN"
+    return None
+
+
+def format_arch_name(arch: str | None) -> str:
+    names = {
+        "densenet121": "DenseNet121",
+        "mobilenet_v3": "MobileNetV3-Large",
+        "mobilenet_v2": "MobileNetV2",
+        "resnet18": "ResNet18",
+        "efficientnet_b0": "EfficientNet-B0",
+        "SkinScratchCNN": "Scratch CNN",
+    }
+    normalized = normalize_arch(arch)
+    return names.get(normalized, str(arch or "Unknown model"))
+
+
 def build_skin_model(checkpoint, num_classes):
-    arch = checkpoint.get("arch", "SkinScratchCNN")
+    state_dict = checkpoint["model_state"]
+    arch = normalize_arch(checkpoint.get("arch") or infer_arch_from_state(state_dict))
     dropout = float(checkpoint.get("dropout", 0.3))
+
     if arch == "SkinScratchCNN":
         model = SkinScratchCNN(dropout=dropout, num_classes=num_classes)
     elif arch == "mobilenet_v3":
@@ -251,11 +301,22 @@ def build_skin_model(checkpoint, num_classes):
         in_features = base.fc.in_features
         base.fc = nn.Sequential(nn.Dropout(dropout), nn.Linear(in_features, num_classes))
         model = base
+    elif arch == "densenet121":
+        base = models.densenet121(weights=None)
+        in_features = base.classifier.in_features
+        base.classifier = nn.Linear(in_features, num_classes)
+        model = base
+    elif arch == "efficientnet_b0":
+        base = models.efficientnet_b0(weights=None)
+        in_features = base.classifier[1].in_features
+        base.classifier[1] = nn.Linear(in_features, num_classes)
+        model = base
     else:
         raise ModelNotReady(f"Unsupported skin checkpoint architecture: {arch}")
-    model.load_state_dict(checkpoint["model_state"])
+
+    model.load_state_dict(state_dict)
     model.to(DEVICE).eval()
-    return model
+    return model, arch
 
 
 def get_skin_bundle():
@@ -263,17 +324,30 @@ def get_skin_bundle():
         if _skin_cache:
             return _skin_cache
         if not SKIN_MODEL_PATH.exists():
-            raise ModelNotReady("Skin checkpoint is missing. Run notebooks/CNN_skin_classification.ipynb first.")
+            raise ModelNotReady(f"Skin checkpoint is missing: {SKIN_MODEL_PATH}")
         checkpoint = torch.load(SKIN_MODEL_PATH, map_location=DEVICE, weights_only=False)
-        if not checkpoint.get("classes") or not checkpoint.get("arch"):
-            raise ModelNotReady("Skin checkpoint is missing required metadata.")
-        if any(key not in checkpoint for key in ("img_size", "mean", "std")):
-            raise ModelNotReady("Skin checkpoint is missing preprocessing metadata.")
-        classes = [str(name) for name in checkpoint["classes"]]
-        model = build_skin_model(checkpoint, len(classes))
-        size = int(checkpoint["img_size"])
-        mean = [float(value) for value in checkpoint["mean"]]
-        std = [float(value) for value in checkpoint["std"]]
+        if isinstance(checkpoint, dict) and "state_dict" in checkpoint and "model_state" not in checkpoint:
+            checkpoint = {**checkpoint, "model_state": checkpoint["state_dict"]}
+        if isinstance(checkpoint, dict) and "model_state" not in checkpoint and all(isinstance(v, torch.Tensor) for v in checkpoint.values()):
+            checkpoint = {"model_state": checkpoint}
+
+        if not isinstance(checkpoint, dict):
+            raise ModelNotReady("Skin checkpoint format is unsupported.")
+
+        state_dict = checkpoint.get("model_state")
+        classes = checkpoint.get("classes") or checkpoint.get("class_names") or checkpoint.get("labels")
+        if not isinstance(state_dict, dict):
+            raise ModelNotReady("Skin checkpoint is missing model_state.")
+        if not classes:
+            raise ModelNotReady("Skin checkpoint is missing class names (classes/class_names/labels).")
+
+        classes = [str(name) for name in classes]
+        arch = normalize_arch(checkpoint.get("arch") or checkpoint.get("model") or infer_arch_from_state(state_dict))
+        size = int(checkpoint.get("img_size") or checkpoint.get("image_size") or 224)
+        mean = [float(value) for value in checkpoint.get("mean", [0.485, 0.456, 0.406])]
+        std = [float(value) for value in checkpoint.get("std", [0.229, 0.224, 0.225])]
+
+        model, resolved_arch = build_skin_model({**checkpoint, "arch": arch, "model_state": state_dict}, len(classes))
         transform = transforms.Compose([
             transforms.Resize((size, size)),
             transforms.ToTensor(),
@@ -284,25 +358,29 @@ def get_skin_bundle():
             "transform": transform,
             "classes": classes,
             "path": SKIN_MODEL_PATH.name,
-            "arch": checkpoint["arch"],
-            "val_f1": checkpoint.get("best_val_f1") or checkpoint.get("val_f1"),
+            "arch": resolved_arch,
+            "arch_label": format_arch_name(resolved_arch),
+            "val_f1": checkpoint.get("best_val_f1") or checkpoint.get("val_f1") or checkpoint.get("f1"),
         })
         return _skin_cache
 
 
 def skin_status():
     if not SKIN_MODEL_PATH.exists():
-        return {"available": False, "path": None, "arch": None, "val_f1": None}
+        return {"available": False, "path": None, "arch": None, "arch_label": None, "val_f1": None}
     try:
         checkpoint = torch.load(SKIN_MODEL_PATH, map_location="cpu", weights_only=False)
+        state_dict = checkpoint.get("model_state", {})
+        arch = normalize_arch(checkpoint.get("arch") or infer_arch_from_state(state_dict))
         return {
             "available": True,
             "path": SKIN_MODEL_PATH.name,
-            "arch": checkpoint.get("arch", "unknown"),
+            "arch": arch,
+            "arch_label": format_arch_name(arch),
             "val_f1": checkpoint.get("best_val_f1") or checkpoint.get("val_f1"),
         }
     except Exception:
-        return {"available": True, "path": SKIN_MODEL_PATH.name, "arch": "unknown", "val_f1": None}
+        return {"available": True, "path": SKIN_MODEL_PATH.name, "arch": "unknown", "arch_label": "Unknown model", "val_f1": None}
 
 
 def get_gru_bundle():
@@ -479,6 +557,7 @@ def predict():
         },
         "model": bundle["path"],
         "arch": bundle["arch"],
+        "arch_label": bundle.get("arch_label", format_arch_name(bundle["arch"])),
         "val_f1": bundle["val_f1"],
         "filename": file.filename,
     })

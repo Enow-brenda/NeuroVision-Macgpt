@@ -8,7 +8,7 @@
     <p>{{ t.hero_text }}</p>
     <div class="badges">
       <span class="badge">{{ t.badge_pytorch }}</span>
-      <span class="badge">{{ t.badge_cnn }}</span>
+      <span class="badge">{{ skin.arch_label or t.badge_cnn }}</span>
       <span class="badge">{{ t.badge_gru }}</span>
     </div>
   </div>
@@ -22,7 +22,7 @@
 <section class="status-row">
   <span class="status-pill {{ 'is-ready' if skin.available else 'is-waiting' }}">
     <span class="status-dot"></span>
-    {{ t.model_mobilenet if skin.arch == 'mobilenet_v3' else t.model_scratch if skin.arch == 'SkinScratchCNN' else t.model_transfer if skin.arch else t.model_missing }}
+    {{ skin.arch_label or t.model_missing }}
     {% if skin.val_f1 %}<small>F1 {{ '%.2f'|format(skin.val_f1) }}</small>{% endif %}
   </span>
   <span class="status-pill {{ 'is-ready' if stock_available else 'is-waiting' }}">
@@ -39,7 +39,7 @@
       </div>
       <div>
         <h2>{{ t.skin_title }}</h2>
-        <p>{{ t.skin_subtitle }}</p>
+        <p>{{ t.skin_subtitle }}{% if skin.arch_label %} · {{ skin.arch_label }}{% endif %}</p>
       </div>
     </div>
 
