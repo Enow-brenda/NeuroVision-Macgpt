@@ -26,8 +26,8 @@ TEXT = {
         "title": "NeuroVision",
         "subtitle": "A calm workspace for two deep-learning models.",
         "lead": "Upload a skin image for an instant CNN prediction, or generate a 20-day Microsoft price outlook with a GRU time-series model.",
-        "skin_tab": "Skin classifier",
-        "stock_tab": "Stock forecast",
+        "skin_tab": "Skin Analysis",
+        "stock_tab": "Market Forecast",
         "skin_header": "Skin disease classifier",
         "skin_sub": "Upload a clear photo of the skin area. The model returns the most likely class and confidence scores.",
         "upload": "Drop a skin image here",
@@ -58,21 +58,39 @@ TEXT = {
         "arch": "Architecture",
         "ready": "Ready",
         "missing": "Missing",
-        "input": "Input",
-        "result_label": "Result",
+        "input": "Input image",
+        "result_label": "Analysis result",
         "drop_hint": "Drop an image to begin",
-        "drop_types": "PNG, JPG or WEBP",
-        "ready_hint": "Ready. Click **Analyze image** to run the model.",
+        "drop_types": "PNG, JPG or WEBP  -  clear, well-lit photo works best",
+        "ready_hint": "Image ready. Click Analyze image to run the model.",
         "models": "Models",
         "note": "Predictions are for demonstration/education only.",
+        "skin_kicker": "Computer vision",
+        "stock_kicker": "Time-series forecasting",
+        "how_it_works": "How to use",
+        "skin_step1": "1. Upload a skin photo",
+        "skin_step2": "2. Run the CNN analysis",
+        "skin_step3": "3. Review probabilities",
+        "model_info": "Model info",
+        "preview": "Preview",
+        "no_preview": "No image selected yet",
+        "analyzed": "Analysis complete",
+        "top_match": "Most likely condition",
+        "all_classes": "All class scores",
+        "awaiting": "Awaiting image",
+        "forecast_kicker": "Market model",
+        "live_data": "Live MSFT data when available; offline fallback when not.",
+        "ticker": "Ticker",
+        "window": "Lookback",
+        "horizon_label": "Horizon",
     },
     "fr": {
         "eyebrow": "Intelligence sante & marche par IA",
         "title": "NeuroVision",
         "subtitle": "Un espace clair pour deux modeles de deep learning.",
         "lead": "Deposez une image cutanee pour une prediction CNN instantanee, ou genere une projection Microsoft sur 20 jours avec un modele GRU.",
-        "skin_tab": "Classificateur peau",
-        "stock_tab": "Prevision bourse",
+        "skin_tab": "Analyse cutanee",
+        "stock_tab": "Prevision marche",
         "skin_header": "Classificateur de maladies cutanees",
         "skin_sub": "Deposez une photo nette de la zone. Le modele renvoie la classe la plus probable et les scores de confiance.",
         "upload": "Deposez une image ici",
@@ -103,13 +121,31 @@ TEXT = {
         "arch": "Architecture",
         "ready": "Pret",
         "missing": "Manquant",
-        "input": "Entree",
-        "result_label": "Resultat",
+        "input": "Image d'entree",
+        "result_label": "Resultat de l'analyse",
         "drop_hint": "Deposez une image pour commencer",
-        "drop_types": "PNG, JPG ou WEBP",
-        "ready_hint": "Pret. Cliquez sur **Analyser l'image** pour lancer le modele.",
+        "drop_types": "PNG, JPG ou WEBP  -  photo nette et bien eclairee recommandee",
+        "ready_hint": "Image prete. Cliquez sur Analyser l'image pour lancer le modele.",
         "models": "Modeles",
         "note": "Predictions a but demonstratif/educatif uniquement.",
+        "skin_kicker": "Vision par ordinateur",
+        "stock_kicker": "Prevision de series temporelles",
+        "how_it_works": "Comment utiliser",
+        "skin_step1": "1. Deposez une photo",
+        "skin_step2": "2. Lancez l'analyse CNN",
+        "skin_step3": "3. Consultez les probabilites",
+        "model_info": "Infos modele",
+        "preview": "Apercu",
+        "no_preview": "Aucune image selectionnee",
+        "analyzed": "Analyse terminee",
+        "top_match": "Condition la plus probable",
+        "all_classes": "Scores par classe",
+        "awaiting": "En attente d'image",
+        "forecast_kicker": "Modele de marche",
+        "live_data": "Donnees MSFT en direct si disponibles ; repli hors ligne sinon.",
+        "ticker": "Ticker",
+        "window": "Fenetre",
+        "horizon_label": "Horizon",
     },
 }
 
@@ -380,80 +416,81 @@ def forecast_stock(bundle):
         "rmse": bundle.get("rmse"), "baseline_rmse": bundle.get("baseline_rmse"),
         "source": source, "data_source": data_source, "warning": warning,
     }
-
-
+TextIOWrapper
 def inject_css():
     st.markdown("""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
 html, body, [class*="css"] { font-family: 'Manrope', sans-serif; }
-.stApp {
-  background:
-    radial-gradient(900px 500px at 10% -10%, rgba(124,58,237,0.18), transparent 60%),
-    radial-gradient(700px 400px at 90% 0%, rgba(59,130,246,0.12), transparent 55%),
-    linear-gradient(180deg, #F7F6FB 0%, #F3F1F8 100%);
-}
-.block-container { padding-top: 1.5rem; padding-bottom: 2.5rem; max-width: 1240px; }
+.stApp { background: radial-gradient(900px 500px at 8% -10%, rgba(124,58,237,0.16), transparent 60%), radial-gradient(700px 420px at 92% 0%, rgba(99,102,241,0.10), transparent 55%), linear-gradient(180deg, #F8F7FC 0%, #F3F1F9 100%); }
+.block-container { padding-top: 1.2rem; padding-bottom: 2.5rem; max-width: 1280px; }
 #MainMenu, footer { visibility: hidden; }
 header[data-testid="stHeader"] { background: transparent; }
-
-.hero {
-  position: relative; padding: 2.4rem 2.6rem; border-radius: 28px;
-  border: 1px solid rgba(124,58,237,0.14);
-  background: linear-gradient(135deg, rgba(255,255,255,0.94) 0%, rgba(248,245,255,0.96) 60%, rgba(243,246,255,0.94) 100%);
-  box-shadow: 0 20px 60px rgba(79,42,160,0.10), 0 2px 6px rgba(0,0,0,0.02);
-  margin-bottom: 1.25rem; overflow: hidden;
-}
-.hero:before {
-  content: ""; position: absolute; top: -120px; right: -80px; width: 320px; height: 320px;
-  background: radial-gradient(circle at 30% 30%, #C4B5FD 0%, #8B5CF6 35%, transparent 70%);
-  opacity: 0.35; filter: blur(10px); pointer-events:none;
-}
-.hero .eyebrow { display:inline-flex; align-items:center; gap:8px; font-size:0.74rem; font-weight:800; letter-spacing:0.16em; text-transform:uppercase; color:#7C3AED; margin-bottom:0.7rem; position:relative; }
+.hero { position: relative; padding: 2.2rem 2.4rem; border-radius: 28px; border: 1px solid rgba(124,58,237,0.13); background: linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(249,246,255,0.97) 55%, rgba(244,246,255,0.95) 100%); box-shadow: 0 18px 55px rgba(79,42,160,0.09), 0 2px 6px rgba(0,0,0,0.02); margin-bottom: 1.1rem; overflow: hidden; }
+.hero:before { content:""; position:absolute; top:-120px; right:-60px; width:340px; height:340px; background: radial-gradient(circle at 35% 35%, #D8CCFF 0%, #8B5CF6 38%, transparent 72%); opacity:0.32; filter: blur(8px); pointer-events:none; }
+.hero .eyebrow { display:inline-flex; align-items:center; gap:8px; font-size:0.72rem; font-weight:800; letter-spacing:0.16em; text-transform:uppercase; color:#7C3AED; margin-bottom:0.65rem; position:relative; }
 .hero .eyebrow .dot { width:7px; height:7px; background:#7C3AED; border-radius:50%; box-shadow:0 0 0 4px rgba(124,58,237,0.12); display:inline-block; }
-.hero h1 { margin:0 0 0.4rem 0; font-size:2.8rem; line-height:1.05; letter-spacing:-0.035em; color:#1F1B2E; font-weight:800; position:relative; }
+.hero h1 { margin:0 0 0.35rem 0; font-size:2.7rem; line-height:1.05; letter-spacing:-0.04em; color:#1F1B2E; font-weight:800; position:relative; }
 .hero h1 span { color:#7C3AED; }
-.hero .sub { font-size:1.05rem; color:#4B4563; font-weight:600; margin-bottom:0.6rem; position:relative; }
-.hero p { margin:0; color:#6B6680; font-size:1.0rem; line-height:1.75; max-width:760px; position:relative; }
-.pills { margin-top:1.1rem; display:flex; gap:10px; flex-wrap:wrap; position:relative; }
-.pill { padding:7px 14px; border-radius:999px; font-size:0.74rem; font-weight:700; background:#FFFFFF; border:1px solid #E6E1F5; color:#5B4B8A; box-shadow:0 1px 2px rgba(0,0,0,0.03); }
+.hero .sub { font-size:1.02rem; color:#4B4563; font-weight:600; margin-bottom:0.55rem; position:relative; }
+.hero p { margin:0; color:#6B6680; font-size:0.98rem; line-height:1.75; max-width:760px; position:relative; }
+.pills { margin-top:1rem; display:flex; gap:10px; flex-wrap:wrap; position:relative; }
+.pill { padding:7px 14px; border-radius:999px; font-size:0.73rem; font-weight:700; background:#FFFFFF; border:1px solid #E6E1F5; color:#5B4B8A; box-shadow:0 1px 2px rgba(0,0,0,0.03); }
 .pill.accent { background:#F3F0FF; color:#6D28D9; border-color:#DDD6FE; }
-
-.card { background:#FFFFFF; border:1px solid #EAE7F2; border-radius:20px; padding:1.35rem 1.5rem; box-shadow:0 8px 28px rgba(31,27,46,0.05); }
-.card-title { font-size:1.05rem; font-weight:800; color:#1F1B2E; margin:0 0 0.25rem 0; }
-.card-sub { font-size:0.92rem; color:#6F6A84; margin:0; line-height:1.65; }
-.section-label { font-size:0.72rem; font-weight:800; letter-spacing:0.12em; text-transform:uppercase; color:#7C6F9A; margin:0.2rem 0 0.7rem 0; }
-
-div[data-testid="stMetric"] { background:linear-gradient(180deg,#FFFFFF 0%,#FCFAFF 100%); border:1px solid #E8E3F5; border-radius:18px; padding:16px 18px; box-shadow:0 4px 14px rgba(31,27,46,0.04); }
-div[data-testid="stMetric"] label { color:#6F6A84 !important; font-weight:700 !important; font-size:0.78rem !important; }
-div[data-testid="stMetric"] [data-testid="stMetricValue"] { color:#1F1B2E; font-weight:800; font-size:1.65rem; }
-div[data-testid="stMetric"] [data-testid="stMetricDelta"] { font-weight:700; }
-
-.stTabs [data-baseweb="tab-list"] { gap:8px; background:#EFEAF8; padding:6px; border-radius:14px; border:1px solid #E6E0F2; }
-.stTabs [data-baseweb="tab"] { height:44px; border-radius:10px; padding:0 20px; font-weight:700; color:#5E5873; }
-.stTabs [aria-selected="true"] { background:#FFFFFF !important; color:#6D28D9 !important; box-shadow:0 2px 8px rgba(0,0,0,0.06); }
+.stTabs [data-baseweb="tab-list"] { gap: 10px; background: rgba(255,255,255,0.75); padding: 8px; border-radius: 18px; border: 1px solid #E7E2F3; box-shadow: 0 4px 14px rgba(31,27,46,0.04); width: fit-content; }
+.stTabs [data-baseweb="tab"] { height: 48px; border-radius: 12px; padding: 0 24px; font-weight: 800; color:#6A647D; font-size:0.92rem; }
+.stTabs [aria-selected="true"] { background: linear-gradient(135deg,#7C3AED 0%,#6D28D9 100%) !important; color:#FFFFFF !important; box-shadow: 0 8px 18px rgba(124,58,237,0.28); }
 .stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display:none; }
-
-.stButton > button[kind="primary"] { background:linear-gradient(135deg,#7C3AED 0%,#6D28D9 100%); color:#fff; border:0; border-radius:12px; padding:0.72rem 1.2rem; font-weight:700; box-shadow:0 8px 20px rgba(124,58,237,0.28); }
-.stButton > button[kind="primary"]:hover { transform:translateY(-1px); box-shadow:0 12px 26px rgba(124,58,237,0.34); }
-.stButton > button { border-radius:12px; font-weight:600; }
-
-div[data-testid="stFileUploader"] section { border:1.5px dashed #CFC6E8; border-radius:16px; background:#FBFAFF; padding:0.5rem; }
+.panel { background:#FFFFFF; border:1px solid #EAE7F2; border-radius:24px; padding:1.35rem 1.5rem; box-shadow:0 10px 30px rgba(31,27,46,0.05); margin-bottom:0.2rem; }
+.panel-kicker { font-size:0.7rem; font-weight:800; letter-spacing:0.14em; text-transform:uppercase; color:#7C3AED; margin-bottom:0.35rem; }
+.panel-title { font-size:1.35rem; font-weight:800; color:#1F1B2E; margin:0 0 0.3rem 0; letter-spacing:-0.02em; }
+.panel-sub { font-size:0.92rem; color:#6F6A84; margin:0; line-height:1.7; max-width:820px; }
+.section-label { font-size:0.7rem; font-weight:800; letter-spacing:0.13em; text-transform:uppercase; color:#7C6F9A; margin:0.1rem 0 0.7rem 0; }
+.upload-empty { border:1.5px dashed #D5CCEA; background:linear-gradient(180deg,#FCFAFF 0%,#F7F4FF 100%); border-radius:20px; padding:2.4rem 1.2rem; text-align:center; min-height:280px; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.upload-empty .icon { width:60px; height:60px; border-radius:18px; background:#F1ECFF; color:#7C3AED; display:flex; align-items:center; justify-content:center; font-size:1.7rem; font-weight:700; margin-bottom:0.9rem; border:1px solid #E4DAFF; }
+.upload-empty .t1 { font-weight:800; color:#2E2842; font-size:1.02rem; margin-bottom:0.3rem; }
+.upload-empty .t2 { color:#7A748E; font-size:0.86rem; line-height:1.6; max-width:320px; }
+.result-wrap { background:linear-gradient(180deg,#FCFAFF 0%,#F7F5FC 100%); border:1px solid #EAE6F3; border-radius:20px; padding:1.25rem 1.25rem; min-height:280px; }
+.result-top { font-size:0.72rem; font-weight:800; letter-spacing:0.12em; text-transform:uppercase; color:#7C6F9A; margin-bottom:0.55rem; }
+.result-name { font-size:2rem; font-weight:800; color:#1F1B2E; letter-spacing:-0.02em; margin:0 0 0.2rem 0; line-height:1.12; }
+.result-sub { color:#6F6A84; font-size:0.9rem; margin-bottom:0.9rem; }
+.conf-row { display:flex; align-items:center; gap:14px; margin:0.7rem 0 1rem 0; }
+.conf-track { flex:1; height:12px; background:#EAE5F6; border-radius:999px; overflow:hidden; }
+.conf-fill { height:100%; border-radius:999px; background:linear-gradient(90deg,#8B5CF6 0%,#6D28D9 100%); box-shadow:0 4px 10px rgba(124,58,237,0.28); }
+.conf-val { font-size:1.35rem; font-weight:800; color:#4C1D95; min-width:72px; text-align:right; }
+.prob-row { margin-bottom:0.72rem; }
+.prob-head { display:flex; justify-content:space-between; gap:10px; font-size:0.84rem; margin-bottom:0.28rem; }
+.prob-name { color:#3F3A50; font-weight:700; }
+.prob-pct { color:#6F6A84; font-weight:700; }
+.prob-track { height:9px; background:#ECE8F5; border-radius:999px; overflow:hidden; }
+.prob-fill { height:100%; border-radius:999px; background:linear-gradient(90deg,#C4B5FD 0%,#8B5CF6 100%); }
+.prob-row.top .prob-name { color:#5B21B6; }
+.prob-row.top .prob-fill { background:linear-gradient(90deg,#8B5CF6 0%,#6D28D9 100%); }
+.stat-grid { display:grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap:12px; margin: 0.2rem 0 1rem 0; }
+.stat { background:#FCFAFF; border:1px solid #EBE7F3; border-radius:16px; padding:12px 14px; }
+.stat .k { font-size:0.68rem; font-weight:800; letter-spacing:0.1em; text-transform:uppercase; color:#7A748E; margin-bottom:4px; }
+.stat .v { font-size:0.98rem; font-weight:800; color:#1F1B2E; line-height:1.35; word-break:break-word; }
+div[data-testid="stMetric"] { background:linear-gradient(180deg,#FFFFFF 0%,#FCFAFF 100%); border:1px solid #E8E3F5; border-radius:18px; padding:16px 18px; box-shadow:0 4px 14px rgba(31,27,46,0.04); }
+div[data-testid="stMetric"] label { color:#6F6A84 !important; font-weight:700 !important; font-size:0.76rem !important; }
+div[data-testid="stMetric"] [data-testid="stMetricValue"] { color:#1F1B2E; font-weight:800; font-size:1.6rem; }
+div[data-testid="stMetric"] [data-testid="stMetricDelta"] { font-weight:700; }
+.stButton > button[kind="primary"] { background:linear-gradient(135deg,#7C3AED 0%,#6D28D9 100%); color:#fff; border:0; border-radius:14px; padding:0.8rem 1.2rem; font-weight:800; font-size:0.95rem; box-shadow:0 10px 22px rgba(124,58,237,0.28); min-height:50px; }
+.stButton > button[kind="primary"]:hover { transform:translateY(-1px); box-shadow:0 14px 28px rgba(124,58,237,0.34); }
+.stButton > button[kind="primary"]:disabled { opacity:0.55; box-shadow:none; transform:none; }
+.stButton > button { border-radius:12px; font-weight:700; }
+div[data-testid="stFileUploader"] section { border:1.5px dashed #D2C8EA; border-radius:18px; background:#FBFAFF; padding:0.8rem; min-height:110px; }
 div[data-testid="stFileUploader"] section:hover { border-color:#A78BFA; background:#F7F4FF; }
-
-section[data-testid="stSidebar"] { background:linear-gradient(180deg,#FCFBFF 0%,#F4F1FA 100%); border-right:1px solid #EAE6F3; }
-.side-brand { padding:0.2rem 0.2rem 1rem 0.2rem; margin-bottom:0.5rem; border-bottom:1px solid #EAE6F3; }
-.side-brand .logo { font-size:1.35rem; font-weight:800; color:#1F1B2E; letter-spacing:-0.02em; }
+section[data-testid="stSidebar"] { background:linear-gradient(180deg,#FCFBFF 0%,#F5F2FA 100%); border-right:1px solid #EAE6F3; }
+.side-brand { padding:0.2rem 0.1rem 1rem 0.1rem; margin-bottom:0.4rem; border-bottom:1px solid #EAE6F3; }
+.side-brand .logo { font-size:1.4rem; font-weight:800; color:#1F1B2E; letter-spacing:-0.02em; }
 .side-brand .logo span { color:#7C3AED; }
 .side-brand .tag { font-size:0.72rem; color:#7A748E; margin-top:4px; font-weight:600; }
 .side-note { background:#FFFFFF; border:1px solid #EAE6F3; border-radius:14px; padding:12px 14px; font-size:0.8rem; color:#5E5873; line-height:1.6; margin-top:0.6rem; }
 .side-note strong { color:#2D2640; }
-
-.result-badge { display:inline-block; padding:10px 16px; border-radius:14px; background:linear-gradient(135deg,#F3F0FF 0%,#EEF2FF 100%); border:1px solid #DDD6FE; color:#4C1D95; font-size:1.1rem; font-weight:800; margin:0.2rem 0 0.8rem 0; }
-.muted { color:#6F6A84; font-size:0.88rem; }
 div[data-testid="stDataFrame"] { border:1px solid #EBE7F3; border-radius:14px; overflow:hidden; }
 .stAlert { border-radius:14px; }
-.small-meta { color:#7A748E; font-size:0.8rem; margin-top:0.25rem; }
+.muted { color:#6F6A84; font-size:0.86rem; line-height:1.6; }
+div[data-testid="stImage"] img { border-radius:18px; border:1px solid #EBE7F3; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -498,18 +535,44 @@ def render_hero(t: dict):
 </div>""", unsafe_allow_html=True)
 
 
+def prob_bars_html(probs: dict, top_label: str):
+    rows = []
+    for name, p in sorted(probs.items(), key=lambda x: x[1], reverse=True):
+        pct = p * 100
+        top = "top" if name == top_label else ""
+        rows.append(
+            f"""<div class="prob-row {top}">
+  <div class="prob-head"><span class="prob-name">{name}</span><span class="prob-pct">{pct:.1f}%</span></div>
+  <div class="prob-track"><div class="prob-fill" style="width:{max(pct,1.5):.2f}%"></div></div>
+</div>"""
+        )
+    return "\n".join(rows)
+
+
 def render_skin_tab(t: dict, bundle: dict | None):
-    st.markdown(f"""<div class="card" style="margin-bottom:1rem;"><div class="card-title">{t['skin_header']}</div><div class="card-sub">{t['skin_sub']}</div></div>""", unsafe_allow_html=True)
+    st.markdown(
+        f"""<div class="panel">
+  <div class="panel-kicker">{t['skin_kicker']}</div>
+  <div class="panel-title">{t['skin_header']}</div>
+  <p class="panel-sub">{t['skin_sub']}</p>
+</div>""",
+        unsafe_allow_html=True,
+    )
+
     if bundle is None:
         st.error(t["model_missing"] + f" ({SKIN_MODEL_PATH})")
         return
 
-    m1, m2, m3 = st.columns(3)
-    m1.metric(t["arch"], bundle["arch_label"])
-    m2.metric(t["classes"], str(len(bundle["classes"])))
-    m3.metric("Val F1", f"{bundle['val_f1']:.3f}" if bundle.get("val_f1") is not None else "n/a")
+    st.markdown(
+        f"""<div class="stat-grid">
+  <div class="stat"><div class="k">{t['arch']}</div><div class="v">{bundle['arch_label']}</div></div>
+  <div class="stat"><div class="k">{t['classes']}</div><div class="v">{len(bundle['classes'])} classes</div></div>
+  <div class="stat"><div class="k">Validation F1</div><div class="v">{f"{bundle['val_f1']:.3f}" if bundle.get('val_f1') is not None else "n/a"}</div></div>
+</div>""",
+        unsafe_allow_html=True,
+    )
 
-    left, right = st.columns([0.95, 1.05], gap="large")
+    left, right = st.columns([1.0, 1.0], gap="large")
     with left:
         st.markdown(f"<div class='section-label'>{t['input']}</div>", unsafe_allow_html=True)
         up = st.file_uploader(t["upload"], type=["png", "jpg", "jpeg", "webp"], label_visibility="collapsed")
@@ -517,44 +580,99 @@ def render_skin_tab(t: dict, bundle: dict | None):
         if up is not None:
             image = ImageOps.exif_transpose(Image.open(up)).convert("RGB")
             st.image(image, caption=up.name, use_container_width=True)
+            if st.session_state.get("skin_result_name") != up.name:
+                st.session_state.pop("skin_result", None)
         else:
-            st.markdown(f"""<div class="card" style="text-align:center; padding:2.2rem 1rem; border-style:dashed; background:#FBFAFF;">
-                <div style="font-size:2rem; line-height:1; margin-bottom:0.5rem; color:#A78BFA;">+</div>
-                <div style="font-weight:700; color:#3F3A50; margin-bottom:0.25rem;">{t['drop_hint']}</div>
-                <div class="muted">{t['drop_types']}</div></div>""", unsafe_allow_html=True)
+            st.session_state.pop("skin_result", None)
+            st.session_state.pop("skin_result_name", None)
+            st.markdown(
+                f"""<div class="upload-empty">
+  <div class="icon">+</div>
+  <div class="t1">{t['drop_hint']}</div>
+  <div class="t2">{t['drop_types']}</div>
+</div>""",
+                unsafe_allow_html=True,
+            )
+        st.markdown("<div style='height:0.45rem'></div>", unsafe_allow_html=True)
         predict = st.button(t["predict"], type="primary", use_container_width=True, disabled=(image is None))
+        st.caption("Tip: use a close, well-lit image of the affected skin area.")
 
     with right:
         st.markdown(f"<div class='section-label'>{t['result_label']}</div>", unsafe_allow_html=True)
         if image is not None and predict:
             label, conf, probs = predict_skin(bundle, image)
-            st.markdown(f"<div class='muted'>{t['result']}</div>", unsafe_allow_html=True)
-            st.markdown(f"<div class='result-badge'>{label}</div>", unsafe_allow_html=True)
-            st.metric(t["confidence"], f"{conf*100:.1f}%")
-            prob_df = pd.DataFrame({"Class": list(probs.keys()), "Probability": [v * 100 for v in probs.values()]})
-            prob_df = prob_df.sort_values("Probability", ascending=False).reset_index(drop=True)
-            st.markdown(f"<div class='section-label' style='margin-top:0.8rem;'>{t['probs']}</div>", unsafe_allow_html=True)
-            st.dataframe(prob_df.style.format({"Probability": "{:.2f}%"}), use_container_width=True, hide_index=True)
-            st.bar_chart(prob_df.set_index("Class")["Probability"], height=220)
-        elif image is not None:
-            st.info(t["ready_hint"])
-        else:
-            st.info(t["no_image"])
+            st.session_state["skin_result"] = {"label": label, "conf": conf, "probs": probs}
+            st.session_state["skin_result_name"] = up.name if up else ""
 
+        result = st.session_state.get("skin_result")
+        if result and image is not None:
+            conf_pct = result["conf"] * 100
+            st.markdown(
+                f"""<div class="result-wrap">
+  <div class="result-top">{t['analyzed']}</div>
+  <div class="muted" style="margin-bottom:0.2rem;">{t['top_match']}</div>
+  <div class="result-name">{result['label']}</div>
+  <div class="result-sub">{t['confidence']}</div>
+  <div class="conf-row">
+    <div class="conf-track"><div class="conf-fill" style="width:{conf_pct:.2f}%"></div></div>
+    <div class="conf-val">{conf_pct:.1f}%</div>
+  </div>
+  <div class="section-label" style="margin-top:0.4rem;">{t['all_classes']}</div>
+  {prob_bars_html(result['probs'], result['label'])}
+</div>""",
+                unsafe_allow_html=True,
+            )
+        elif image is not None:
+            st.markdown(
+                f"""<div class="result-wrap" style="display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;">
+  <div style="width:60px;height:60px;border-radius:18px;background:#F1ECFF;color:#7C3AED;display:flex;align-items:center;justify-content:center;font-size:1.3rem;font-weight:800;margin-bottom:0.9rem;border:1px solid #E4DAFF;">Go</div>
+  <div style="font-weight:800;color:#2E2842;font-size:1rem;margin-bottom:0.3rem;">Image ready</div>
+  <div class="muted" style="max-width:300px;">Click <strong>Analyze image</strong> to get class probabilities for {len(bundle['classes'])} conditions.</div>
+</div>""",
+                unsafe_allow_html=True,
+            )
+        else:
+            st.markdown(
+                f"""<div class="result-wrap" style="display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;">
+  <div style="width:60px;height:60px;border-radius:18px;background:#F6F4FA;color:#8B87A0;display:flex;align-items:center;justify-content:center;font-size:1.4rem;font-weight:800;margin-bottom:0.9rem;border:1px solid #ECE8F3;">?</div>
+  <div style="font-weight:800;color:#5B566D;font-size:1rem;margin-bottom:0.3rem;">{t['awaiting']}</div>
+  <div class="muted" style="max-width:300px;">{t['no_image']}</div>
+</div>""",
+                unsafe_allow_html=True,
+            )
+
+    st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
     st.caption(t["disclaimer_skin"])
 
 
 def render_stock_tab(t: dict, bundle: dict | None):
-    st.markdown(f"""<div class="card" style="margin-bottom:1rem;"><div class="card-title">{t['stock_header']}</div><div class="card-sub">{t['stock_sub']}</div></div>""", unsafe_allow_html=True)
+    st.markdown(
+        f"""<div class="panel">
+  <div class="panel-kicker">{t['forecast_kicker']}</div>
+  <div class="panel-title">{t['stock_header']}</div>
+  <p class="panel-sub">{t['stock_sub']}</p>
+</div>""",
+        unsafe_allow_html=True,
+    )
+
     if bundle is None:
         st.error(t["model_missing"] + f" ({STOCK_MODEL_PATH})")
         return
 
-    ctrl1, ctrl2 = st.columns([1, 3])
+    st.markdown(
+        f"""<div class="stat-grid">
+  <div class="stat"><div class="k">{t['ticker']}</div><div class="v">{STOCK_TICKER}</div></div>
+  <div class="stat"><div class="k">{t['window']}</div><div class="v">{bundle.get('lookback', 60)} days</div></div>
+  <div class="stat"><div class="k">{t['horizon_label']}</div><div class="v">{bundle.get('horizon', 20)} business days</div></div>
+</div>""",
+        unsafe_allow_html=True,
+    )
+
+    ctrl1, ctrl2 = st.columns([0.28, 0.72])
     with ctrl1:
         run = st.button(t["run_forecast"], type="primary", use_container_width=True)
     with ctrl2:
-        st.caption("Live MSFT data when available; offline fallback when not.")
+        st.markdown(f"<div style='padding-top:0.85rem;' class='muted'>{t['live_data']}</div>", unsafe_allow_html=True)
 
     if "forecast_done" not in st.session_state:
         st.session_state["forecast_done"] = False
@@ -588,20 +706,24 @@ def render_stock_tab(t: dict, bundle: dict | None):
     c4.metric(t["rmse"], rmse_txt)
 
     st.caption(f"{t['source']}: {res['source']}  ·  Data: {res['data_source']}  ·  Ticker: {STOCK_TICKER}")
-    st.markdown(f"<div class='section-label' style='margin-top:0.6rem;'>{t['chart']}</div>", unsafe_allow_html=True)
-    chart_df = pd.concat([
-        res["history"].rename(columns={"Close": "Price"}).assign(Type="Actual"),
-        res["forecast"].rename(columns={"Predicted_Close": "Price"}).assign(Type="Forecast"),
-    ], ignore_index=True)
-    chart_df["Date"] = pd.to_datetime(chart_df["Date"])
-    st.line_chart(chart_df, x="Date", y="Price", color="Type", height=380)
 
-    st.markdown(f"<div class='section-label' style='margin-top:0.6rem;'>{t['table']}</div>", unsafe_allow_html=True)
-    out = res["forecast"].copy()
-    out["Date"] = pd.to_datetime(out["Date"]).dt.strftime("%Y-%m-%d")
-    out["Predicted_Close"] = out["Predicted_Close"].map(lambda v: round(float(v), 2))
-    out = out.rename(columns={"Predicted_Close": "Predicted close (USD)"})
-    st.dataframe(out, use_container_width=True, hide_index=True)
+    chart_col, table_col = st.columns([1.35, 0.65], gap="large")
+    with chart_col:
+        st.markdown(f"<div class='section-label'>{t['chart']}</div>", unsafe_allow_html=True)
+        chart_df = pd.concat([
+            res["history"].rename(columns={"Close": "Price"}).assign(Type="Actual"),
+            res["forecast"].rename(columns={"Predicted_Close": "Price"}).assign(Type="Forecast"),
+        ], ignore_index=True)
+        chart_df["Date"] = pd.to_datetime(chart_df["Date"])
+        st.line_chart(chart_df, x="Date", y="Price", color="Type", height=390)
+    with table_col:
+        st.markdown(f"<div class='section-label'>{t['table']}</div>", unsafe_allow_html=True)
+        out = res["forecast"].copy()
+        out["Date"] = pd.to_datetime(out["Date"]).dt.strftime("%Y-%m-%d")
+        out["Predicted_Close"] = out["Predicted_Close"].map(lambda v: round(float(v), 2))
+        out = out.rename(columns={"Predicted_Close": "Predicted close (USD)"})
+        st.dataframe(out, use_container_width=True, hide_index=True, height=390)
+
     st.caption(t["disclaimer_stock"])
 
 
