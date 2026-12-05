@@ -416,7 +416,7 @@ def forecast_stock(bundle):
         "rmse": bundle.get("rmse"), "baseline_rmse": bundle.get("baseline_rmse"),
         "source": source, "data_source": data_source, "warning": warning,
     }
-TextIOWrapper
+
 def inject_css():
     st.markdown("""
 <style>
