@@ -437,10 +437,14 @@ header[data-testid="stHeader"] { background: transparent; }
 .pills { margin-top:1rem; display:flex; gap:10px; flex-wrap:wrap; position:relative; }
 .pill { padding:7px 14px; border-radius:999px; font-size:0.73rem; font-weight:700; background:#FFFFFF; border:1px solid #E6E1F5; color:#5B4B8A; box-shadow:0 1px 2px rgba(0,0,0,0.03); }
 .pill.accent { background:#F3F0FF; color:#6D28D9; border-color:#DDD6FE; }
-.stTabs [data-baseweb="tab-list"] { gap: 10px; background: rgba(255,255,255,0.75); padding: 8px; border-radius: 18px; border: 1px solid #E7E2F3; box-shadow: 0 4px 14px rgba(31,27,46,0.04); width: fit-content; }
-.stTabs [data-baseweb="tab"] { height: 48px; border-radius: 12px; padding: 0 24px; font-weight: 800; color:#6A647D; font-size:0.92rem; }
-.stTabs [aria-selected="true"] { background: linear-gradient(135deg,#7C3AED 0%,#6D28D9 100%) !important; color:#FFFFFF !important; box-shadow: 0 8px 18px rgba(124,58,237,0.28); }
+.stTabs [data-baseweb="tab-list"] { gap: 6px; background: #EFEBF7; padding: 5px; border-radius: 16px; border: 1px solid #E5DFF1; box-shadow: none; width: 100%; }
+.stTabs [data-baseweb="tab"] { flex: 1; height: 50px; border-radius: 12px; padding: 0 20px; font-weight: 700; color:#6B6580; font-size:0.94rem; justify-content: center; background: transparent; }
+.stTabs [data-baseweb="tab"]:hover { background: rgba(255,255,255,0.6); color:#4C1D95; }
+.stTabs [aria-selected="true"] { background: #FFFFFF !important; color:#6D28D9 !important; box-shadow: 0 2px 10px rgba(31,27,46,0.08) !important; border: 1px solid #E8E1F5 !important; }
+.stTabs [aria-selected="true"] p, .stTabs [aria-selected="true"] div, .stTabs [aria-selected="true"] span { color:#6D28D9 !important; font-weight:800 !important; }
+.stTabs [data-baseweb="tab"] p { margin:0; font-size:0.94rem; font-weight:700; }
 .stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display:none; }
+div[data-baseweb="tab-panel"] { padding-top: 1rem; }
 .panel { background:#FFFFFF; border:1px solid #EAE7F2; border-radius:24px; padding:1.35rem 1.5rem; box-shadow:0 10px 30px rgba(31,27,46,0.05); margin-bottom:0.2rem; }
 .panel-kicker { font-size:0.7rem; font-weight:800; letter-spacing:0.14em; text-transform:uppercase; color:#7C3AED; margin-bottom:0.35rem; }
 .panel-title { font-size:1.35rem; font-weight:800; color:#1F1B2E; margin:0 0 0.3rem 0; letter-spacing:-0.02em; }
@@ -745,7 +749,7 @@ def main():
 
     render_hero(t)
 
-    tab_skin, tab_stock = st.tabs([f"  {t['skin_tab']}  ", f"  {t['stock_tab']}  "])
+    tab_skin, tab_stock = st.tabs([t["skin_tab"], t["stock_tab"]])
     with tab_skin:
         render_skin_tab(t, skin_bundle)
     with tab_stock:
