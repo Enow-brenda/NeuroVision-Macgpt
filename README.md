@@ -1,5 +1,7 @@
 # NeuroVision-SN
 
+**Live demo:** https://neurovision-macgpt.streamlit.app/
+
 NeuroVision-SN is a bilingual (English/French) deep-learning demo built with **Streamlit** and **PyTorch**. It brings two models into one clean interface:
 
 - **Skin Analysis (CNN)** - upload a skin image and get a predicted class, confidence score, and per-class probabilities.
