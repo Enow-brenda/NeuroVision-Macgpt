@@ -1,0 +1,11 @@
+.git
+.venv
+.venv-pytorch
+__pycache__
+*.pyc
+.ipynb_checkpoints
+my_notebooks
+dataset
+notebooks
+data
+*.log

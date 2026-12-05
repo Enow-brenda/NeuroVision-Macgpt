@@ -14,10 +14,13 @@ from PIL import Image, ImageOps
 from torchvision import models, transforms
 
 ROOT = Path(__file__).resolve().parent.parent
-ARTIFACTS = ROOT / "data" / "stock"
-STOCK_CSV = ARTIFACTS / "MSFT_daily.csv"
-SKIN_MODEL_PATH = Path(os.environ.get("SKIN_MODEL_PATH", str(ROOT / "models" / "skin_model.pt")))
+MODELS_DIR = ROOT / "models"
+DATA_DIR = ROOT / "data" / "stock"
+STOCK_MODEL_PATH = Path(os.environ.get("STOCK_MODEL_PATH", str(MODELS_DIR / "gru_stock_model.pt")))
+STOCK_FALLBACK_CSV = Path(os.environ.get("STOCK_FALLBACK_CSV", str(DATA_DIR / "MSFT_daily.csv")))
+SKIN_MODEL_PATH = Path(os.environ.get("SKIN_MODEL_PATH", str(MODELS_DIR / "skin_model.pt")))
 DEVICE = torch.device("cpu")
+STOCK_TICKER = "MSFT"
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "neurovision-local-dev-key")
@@ -160,6 +163,7 @@ class SkinScratchCNN(nn.Module):
 
 
 class GRUModel(nn.Module):
+    """Legacy 1-feature GRU used by the old notebook artifact."""
     def __init__(self, input_dim=1, hidden_dim=32, num_layers=2, output_dim=20, dropout=0.2):
         super().__init__()
         self.gru = nn.GRU(
@@ -174,6 +178,24 @@ class GRUModel(nn.Module):
     def forward(self, x):
         sequence_output, _ = self.gru(x)
         return self.fc(sequence_output[:, -1, :])
+
+
+class StockGRU(nn.Module):
+    """Return-based 2-layer GRU (matches Microsoft_GRU_Timeseries_fixed.ipynb)."""
+    def __init__(self, input_size=5, hidden_size1=64, hidden_size2=32, horizon=20, dropout=0.2):
+        super().__init__()
+        self.gru1 = nn.GRU(input_size=input_size, hidden_size=hidden_size1, batch_first=True)
+        self.dropout = nn.Dropout(dropout)
+        self.gru2 = nn.GRU(input_size=hidden_size1, hidden_size=hidden_size2, batch_first=True)
+        self.fc = nn.Linear(hidden_size2, horizon)
+
+    def forward(self, x):
+        output, _ = self.gru1(x)
+        output = self.dropout(output)
+        output, _ = self.gru2(output)
+        last_output = output[:, -1, :]
+        predictions = self.fc(last_output)
+        return predictions.unsqueeze(-1)
 
 
 _skin_lock = threading.Lock()
@@ -387,30 +409,31 @@ def get_gru_bundle():
     with _gru_lock:
         if _gru_cache:
             return _gru_cache
-        checkpoint_path = ARTIFACTS / "gru_msft_20day.pt"
-        if not checkpoint_path.exists() or not STOCK_CSV.exists():
-            raise ModelNotReady("GRU checkpoint or stock CSV is missing.")
-        checkpoint = torch.load(checkpoint_path, map_location=DEVICE, weights_only=False)
-        model = GRUModel(
-            input_dim=int(checkpoint.get("input_dim", 1)),
-            hidden_dim=int(checkpoint.get("hidden_dim", 32)),
-            num_layers=int(checkpoint.get("num_layers", 2)),
-            output_dim=int(checkpoint.get("output_dim", 20)),
+        if not STOCK_MODEL_PATH.exists():
+            raise ModelNotReady(f"Stock model is missing: {STOCK_MODEL_PATH}")
+        checkpoint = torch.load(STOCK_MODEL_PATH, map_location=DEVICE, weights_only=False)
+
+        model = StockGRU(
+            input_size=int(checkpoint.get("input_dim", 5)),
+            hidden_size1=int(checkpoint.get("hidden_size1", 64)),
+            hidden_size2=int(checkpoint.get("hidden_size2", 32)),
+            horizon=int(checkpoint.get("horizon", 20)),
             dropout=float(checkpoint.get("dropout", 0.2)),
         )
         model.load_state_dict(checkpoint["model_state"])
         model.to(DEVICE).eval()
-        frame = pd.read_csv(STOCK_CSV)
-        scale_min = float(checkpoint["scaler_min"])
-        scale = float(checkpoint["scaler_scale"])
         _gru_cache.update({
             "model": model,
-            "dates": pd.to_datetime(frame["date"]),
-            "values": frame["adj_close"].astype(float).to_numpy(),
-            "lookback": int(checkpoint.get("lookback", 20)),
-            "scale_min": scale_min,
-            "scale": scale,
-            "rmse": checkpoint.get("test_rmse_all_horizons"),
+            "lookback": int(checkpoint.get("lookback", 60)),
+            "horizon": int(checkpoint.get("horizon", 20)),
+            "input_features": checkpoint.get("input_features", ["Open","High","Low","Volume","Close"]),
+            "x_mean": np.array(checkpoint["x_scaler_mean"], dtype=np.float32),
+            "x_scale": np.array(checkpoint["x_scaler_scale"], dtype=np.float32),
+            "y_mean": np.array(checkpoint["y_scaler_mean"], dtype=np.float32),
+            "y_scale": np.array(checkpoint["y_scaler_scale"], dtype=np.float32),
+            "rmse": checkpoint.get("test_rmse"),
+            "baseline_rmse": checkpoint.get("baseline_rmse"),
+            "fallback_recent_data": checkpoint.get("fallback_recent_data"),
         })
         return _gru_cache
 
@@ -438,67 +461,116 @@ def valid_prices(values, last_price):
     return bool(np.isfinite(array).all() and (array > 0).all() and (array < last_price * 4).all())
 
 
+def fetch_recent_stock_data(ticker: str, lookback_days: int = 120) -> pd.DataFrame:
+    import yfinance as yf
+    # fetch enough calendar days to cover lookback business days + returns
+    period_days = max(lookback_days * 3, 260)
+    end = pd.Timestamp.utcnow().normalize()
+    start = end - pd.Timedelta(days=period_days)
+    data = yf.download(ticker, start=start.strftime("%Y-%m-%d"), progress=False, auto_adjust=False)
+    if data is None or data.empty:
+        raise ValueError(f"No live data returned for {ticker}.")
+    if isinstance(data.columns, pd.MultiIndex):
+        data.columns = data.columns.get_level_values(0)
+    data = data.reset_index()
+    data.columns = [str(c).lower().replace(" ", "_") for c in data.columns]
+    if "date" not in data.columns:
+        data = data.rename(columns={data.columns[0]: "date"})
+    return data
+
+
+def load_fallback_stock_data(bundle: dict | None = None) -> pd.DataFrame:
+    # Prefer fallback data embedded in the model artifact (portable, no extra CSV needed)
+    if bundle and bundle.get("fallback_recent_data"):
+        data = pd.DataFrame(bundle["fallback_recent_data"])
+        data.columns = [str(c).lower().replace(" ", "_") for c in data.columns]
+        if "date" in data.columns:
+            data["date"] = pd.to_datetime(data["date"])
+        return data
+
+    # Optional local CSV fallback
+    if STOCK_FALLBACK_CSV.exists():
+        data = pd.read_csv(STOCK_FALLBACK_CSV)
+        data.columns = [str(c).lower().replace(" ", "_") for c in data.columns]
+        if "date" not in data.columns:
+            raise ModelNotReady("Fallback stock CSV is missing a date column.")
+        return data
+
+    raise ModelNotReady("Stock model needs recent data, but no internet and no offline fallback were available.")
+
+
 def forecast_payload():
-    if not STOCK_CSV.exists():
-        raise ModelNotReady("Stock CSV is missing.")
-    frame = pd.read_csv(STOCK_CSV)
-    actual_values = frame["adj_close"].astype(float).to_numpy()
-    actual_dates = pd.to_datetime(frame["date"]).dt.strftime("%Y-%m-%d")
+    bundle = get_gru_bundle()
+    features = bundle["input_features"]
+    lookback = int(bundle["lookback"])
+    horizon = int(bundle["horizon"])
+
+    warning = None
+    try:
+        frame = fetch_recent_stock_data(STOCK_TICKER, lookback_days=lookback + 40)
+        data_source = "live"
+    except Exception:
+        frame = load_fallback_stock_data(bundle)
+        data_source = "offline"
+        warning = "Live market data unavailable; used offline fallback data bundled with the model."
+
+    missing = [f for f in features if f.lower() not in frame.columns]
+    if missing:
+        raise ModelNotReady(f"Stock data missing columns: {missing}")
+
+    raw = frame[["date"] + [f.lower() for f in features]].dropna().copy()
+    if len(raw) < lookback + 2:
+        raise ModelNotReady("Not enough market data to build a forecast window.")
+
+    close_col = "close" if "close" in raw.columns else features[-1].lower()
+    actual_values = raw[close_col].astype(float).to_numpy()
+    actual_dates = pd.to_datetime(raw["date"]).dt.strftime("%Y-%m-%d")
     last_price = float(actual_values[-1])
     history_size = min(60, len(actual_values))
     history = [
-        {"date": actual_dates[index], "value": round(float(actual_values[index]), 2)}
+        {"date": actual_dates.iloc[index], "value": round(float(actual_values[index]), 2)}
         for index in range(len(actual_values) - history_size, len(actual_values))
     ]
 
-    source = "baseline_fallback"
-    warning = None
-    forecast_values = np.full(20, last_price, dtype=float)
-    rmse = None
+    returns = raw[[f.lower() for f in features]].astype(float).pct_change().dropna().to_numpy()
+    if len(returns) < lookback:
+        raise ModelNotReady("Not enough return history to build a forecast window.")
+    window = returns[-lookback:]
+    x_mean = bundle["x_mean"]
+    x_scale = bundle["x_scale"]
+    x_scaled = (window - x_mean) / (x_scale + 1e-8)
+    inputs = torch.tensor(x_scaled, dtype=torch.float32).unsqueeze(0).to(DEVICE)
 
-    try:
-        bundle = get_gru_bundle()
-        lookback = bundle["lookback"]
-        window = bundle["values"][-lookback:]
-        scaled = scale_values(window, bundle["scale_min"], bundle["scale"])
-        inputs = torch.tensor(scaled, dtype=torch.float32).view(1, -1, 1).to(DEVICE)
-        with torch.no_grad():
-            output = bundle["model"](inputs)[0].detach().cpu().numpy()
-        candidate = inverse_scale_values(output, bundle["scale_min"], bundle["scale"])
-        if valid_prices(candidate, last_price):
-            forecast_values = candidate
-            source = "gru_model"
-        else:
-            warning = "GRU output was outside a realistic range; showing a flat baseline instead."
-        rmse = bundle["rmse"]
-    except ModelNotReady:
-        forecast_path = ARTIFACTS / "msft_20day_forecast.csv"
-        if forecast_path.exists():
-            saved = pd.read_csv(forecast_path)["direct_gru_adj_close"].astype(float).to_numpy()
-            if valid_prices(saved, last_price):
-                forecast_values = saved
-                source = "saved_output"
-        if source == "baseline_fallback":
-            warning = "GRU checkpoint is not ready; showing a flat baseline."
-    except Exception as error:
-        warning = f"GRU inference failed ({type(error).__name__}); showing a flat baseline instead."
+    with torch.no_grad():
+        pred_scaled = bundle["model"](inputs).cpu().numpy().reshape(-1, 1)
 
-    forecast_dates = future_business_dates(actual_dates.iloc[-1], 20)
+    y_mean = bundle["y_mean"]
+    y_scale = bundle["y_scale"]
+    pred_returns = (pred_scaled[:, 0] * (y_scale[0] + 1e-8)) + y_mean[0]
+    pred_returns = np.clip(pred_returns, -0.2, 0.2)  # guardrail against extreme spikes
+    forecast_values = last_price * np.cumprod(1 + pred_returns[:horizon])
+
+    if not valid_prices(forecast_values, last_price):
+        warning = "Model output looked unrealistic; showing a flat baseline instead."
+        forecast_values = np.full(horizon, last_price, dtype=float)
+        source = "baseline_fallback"
+    else:
+        source = "gru_model"
+
+    forecast_dates = future_business_dates(actual_dates.iloc[-1], horizon)
     forecast = [
         {"date": forecast_dates[index], "value": round(float(forecast_values[index]), 2), "day": index + 1}
-        for index in range(20)
+        for index in range(horizon)
     ]
-    metrics_path = ARTIFACTS / "gru_metrics.csv"
-    if rmse is None and metrics_path.exists():
-        metrics = pd.read_csv(metrics_path)
-        match = metrics[metrics["horizon"].astype(str) == "all"]
-        if not match.empty:
-            rmse = float(match.iloc[0]["rmse"])
 
+    rmse = bundle.get("rmse")
+    baseline_rmse = bundle.get("baseline_rmse")
     return {
         "source": source,
+        "data_source": data_source,
         "warning": warning,
-        "rmse": None if rmse is None or not np.isfinite(rmse) else round(float(rmse), 2),
+        "rmse": None if rmse is None or not np.isfinite(float(rmse)) else round(float(rmse), 2),
+        "baseline_rmse": None if baseline_rmse is None or not np.isfinite(float(baseline_rmse)) else round(float(baseline_rmse), 2),
         "last_actual": round(last_price, 2),
         "history": history,
         "forecast": forecast,
@@ -507,7 +579,7 @@ def forecast_payload():
 
 @app.route("/")
 def index():
-    return render_template("index.html", skin=skin_status(), stock_available=STOCK_CSV.exists())
+    return render_template("index.html", skin=skin_status(), stock_available=STOCK_MODEL_PATH.exists())
 
 
 @app.route("/set_language/<lang>")
@@ -526,8 +598,8 @@ def health():
         "status": "ok",
         "skin": skin_status(),
         "stock": {
-            "available": STOCK_CSV.exists(),
-            "checkpoint": (ARTIFACTS / "gru_msft_20day.pt").exists(),
+            "available": STOCK_MODEL_PATH.exists(),
+            "model": STOCK_MODEL_PATH.name,
         },
     })
 

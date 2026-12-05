@@ -172,7 +172,9 @@
     byId("next-date").textContent = formatDate(first.date);
     const change = ((last.value - data.last_actual) / data.last_actual) * 100;
     byId("horizon-change").textContent = `${change >= 0 ? "+" : ""}${change.toFixed(1)}%`;
-    byId("rmse").textContent = data.rmse == null ? "—" : money.format(data.rmse);
+        const rmseText = data.rmse == null ? "-" : money.format(data.rmse);
+    const baseText = data.baseline_rmse == null ? "" : ` (base ${money.format(data.baseline_rmse)})`;
+    byId("rmse").textContent = rmseText + baseText;
     byId("forecast-source").textContent = I[data.source] || data.source;
     showAlert("stock-alert", data.warning);
 

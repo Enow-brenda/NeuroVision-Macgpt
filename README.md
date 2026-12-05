@@ -2,65 +2,53 @@
 
 NeuroVision-SN is a bilingual (English/French) deep-learning dashboard built with Flask and PyTorch. It brings two models into one clean interface:
 
-1. **Skin disease classification** — upload a skin image and receive a prediction with confidence scores.
-2. **Microsoft stock forecasting** — view recent adjusted-close history and a 20-business-day GRU forecast with a safe fallback.
+1. **Skin disease classification** - upload a skin image and get a prediction with class probabilities.
+2. **Microsoft stock forecasting** - view recent MSFT prices and a 20-business-day GRU forecast.
 
-The project was built as a master's deep-learning project and includes a reproducible Jupyter notebook for the skin classifier, local model checkpoints, a responsive web UI, and Render deployment configuration.
+Built as a master's deep-learning project with reproducible notebooks, local PyTorch checkpoints, and a responsive web UI.
 
-> **Disclaimer:** This is an educational prototype. The skin classifier is not a medical device and must not be used for diagnosis. The stock forecast is not financial advice.
+> **Disclaimer:** Educational prototype only. The skin classifier is not a medical device. The stock forecast is not financial advice.
 
 ## Features
 
-- Drag-and-drop image upload with live preview
-- Checkpoint-driven transfer CNN classifier with per-class probabilities
-- CPU-only inference; no GPU required
-- 20-business-day Microsoft forecast chart and table
-- Automatic fallback to a flat baseline when the GRU output is unrealistic or unavailable
-- English/French language switching
-- Health endpoint for checking model/data availability
-- Responsive dashboard with no external CDN assets
-- Ready-to-use Render configuration
+- Drag-and-drop skin image upload with preview
+- Checkpoint-driven CNN classifier (class names / image size / normalization loaded from checkpoint metadata)
+- CPU-only inference (no GPU required)
+- 20-business-day Microsoft forecast chart + table
+- GRU forecast runs directly from the saved model: uses live `yfinance` data when available, with an offline fallback embedded in the model
+- English/French language switch
+- `/api/health` status endpoint
+- Responsive dashboard (no external CDN assets)
 
 ## Project structure
 
 ```text
 NeuroVision-SN/
 ├── backend/
-│   ├── app.py                 # Flask app, models, preprocessing, and API routes
-│   ├── requirements.txt       # Runtime dependencies
-│   ├── Procfile               # Gunicorn start command for Heroku-style platforms
-│   ├── runtime.txt            # Python 3.11 runtime
+│   ├── app.py                 # Flask app, model loading, inference, forecast API
+│   ├── requirements.txt
+│   ├── Procfile
+│   ├── runtime.txt
 │   ├── static/
 │   │   ├── css/styles.css
 │   │   └── js/app.js
 │   └── templates/
 │       ├── base.html
 │       └── index.html
-├── data/
-│   └── stock/                 # Runtime stock data and GRU artifacts
-│       ├── MSFT_daily.csv
-│       ├── gru_msft_20day.pt
-│       ├── gru_metrics.csv
-│       └── msft_20day_forecast.csv
 ├── dataset/
-│   └── CNN_Skin_Disease/
-│       └── Dataset_Gabungan/
-│           ├── Chickenpox/
-│           ├── Measles/
-│           ├── Monkeypox/
-│           └── Normal/
+│   └── CNN_Skin_Disease/Dataset_Gabungan/{Chickenpox,Measles,Monkeypox,Normal}/
 ├── models/
-│   └── skin_model.pt          # Deployed skin checkpoint (current: DenseNet121)
+│   ├── skin_model.pt          # Skin classifier checkpoint
+│   └── gru_stock_model.pt     # Return-based GRU stock model (used by frontend)
 ├── notebooks/
-│   └── CNN_skin_classification.ipynb
-└── render.yaml
+│   ├── CNN_skin_classification.ipynb
+│   └── Microsoft_GRU_Timeseries_fixed.ipynb
+└── README.md
 ```
-
-The scratch `my_notebooks/` workflow is intentionally not part of this repository. The files needed by the running app have been promoted to `data/stock/`.
 
 ## Quick start
 
-### 1. Clone the repository
+### 1. Clone
 
 ```bash
 git clone https://github.com/Enow-brenda/NeuroVision-Macgpt.git
@@ -89,87 +77,89 @@ source .venv/bin/activate
 pip install -r backend/requirements.txt
 ```
 
-### 4. Run the app
+### 4. Run
 
 ```bash
 python backend/app.py
 ```
 
-Open <http://localhost:5000>. Set `PORT` to use a different port, or `FLASK_DEBUG=1` for local debug mode.
+Open <http://localhost:5000> (`PORT` and `FLASK_DEBUG=1` supported).
 
-## Models and training
+## Models
 
 ### Skin disease classifier
 
-`notebooks/CNN_skin_classification.ipynb` documents the full workflow:
+`notebooks/CNN_skin_classification.ipynb` documents the workflow:
+- Audited 1,429 raw images across `Chickenpox`, `Measles`, `Monkeypox`, `Normal`
+- Removed exact/near-duplicate images (perceptual hashing) and used a leakage-safe grouped split
+- Compared scratch and transfer models; deployed the selected transfer CNN checkpoint
 
-- Audited **1,429 raw images** across `Chickenpox`, `Measles`, `Monkeypox`, and `Normal`
-- Removed exact duplicates and grouped near-duplicates with perceptual hashing, leaving **775 unique photo groups**
-- Built a leakage-safe split with `StratifiedGroupKFold`: **545 train / 116 validation / 114 test**
-- Compared scratch and transfer models (MobileNet variants, EfficientNet-B0, DenseNet121, ResNet18)
-- Selected and fine-tuned **DenseNet121** as the deployed model
+The Flask app loads `models/skin_model.pt` from checkpoint metadata (`arch`, `classes`, `img_size`, `mean`, `std`), so compatible checkpoints can be swapped without code changes.
 
-The Flask app loads `models/skin_model.pt` dynamically from checkpoint metadata (`arch`, `classes`, `img_size`, `mean`, `std`), so swapping to another compatible checkpoint does not require code changes. The API reports architecture and checkpoint metadata with every prediction.
+### Microsoft stock forecast (GRU)
 
-### Microsoft stock forecast
+`notebooks/Microsoft_GRU_Timeseries_fixed.ipynb` trains the stock model:
+- Input: 60-day lookback window of OHLCV percentage returns
+- Model: 2-layer GRU (`64 -> 32`) + dense head, direct 20-day output
+- Target: next 20 daily Close returns (reconstructed to prices for evaluation/forecast)
+- Split: chronological train/validation/test (no shuffle), scalers fit on training data only
+- Evaluation: compared against a persistence baseline (daily MSFT is near random-walk, so beating baseline is not guaranteed)
 
-The stock model is a direct multi-output GRU:
-
-- Two GRU layers, hidden size 32, dropout 0.2
-- 20-day adjusted-close lookback
-- Linear head producing 20 future values
-- Chronological 70/15/15 train/validation/test split with train-only scaling
-
-The saved GRU has a test RMSE of about **462.70**, compared with about **28.44** for a persistence baseline. For that reason, the app checks every forecast and falls back to the last observed price when predictions are invalid or unreliable. The response `source` field indicates whether the result came from `gru_model`, `saved_output`, or `baseline_fallback`. Future dates are weekdays; exchange holidays are not modeled.
+The backend loads `models/gru_stock_model.pt` and forecasts directly:
+- **Live mode:** downloads recent MSFT OHLCV with `yfinance`, then predicts the next 20 business days.
+- **Offline fallback:** uses recent fallback data embedded in the model (or `data/stock/MSFT_daily.csv` if present) when live data is unavailable.
 
 ## API
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/` | Render the dashboard |
-| `GET` | `/api/health` | Report skin checkpoint, stock CSV, and GRU checkpoint availability |
-| `POST` | `/api/predict` | Upload an image using the `image` form field |
-| `GET` | `/api/forecast` | Return history and 20 forecast points |
-| `GET` | `/set_language/<en|fr>?next=/` | Switch the interface language |
+| `GET` | `/` | Dashboard |
+| `GET` | `/api/health` | Model availability/status |
+| `POST` | `/api/predict` | Skin prediction (`image` form field) |
+| `GET` | `/api/forecast` | 20-day stock forecast + recent history |
+| `GET` | `/set_language/<en|fr>?next=/` | Switch language |
 
 Example prediction response:
 
 ```json
 {
   "class": "Normal",
-  "confidence": 0.9821,
-  "probabilities": {
-    "Chickenpox": 0.0031,
-    "Measles": 0.0012,
-    "Monkeypox": 0.0136,
-    "Normal": 0.9821
-  },
+  "confidence": 0.98,
+  "probabilities": {"Chickenpox": 0.01, "Measles": 0.0, "Monkeypox": 0.01, "Normal": 0.98},
   "model": "skin_model.pt",
-  "arch": "densenet121",
-  "arch_label": "DenseNet121",
-  "val_f1": 0.8861,
-  "filename": "example.jpg"
+  "arch": "densenet121"
 }
 ```
 
-Uploads are limited to PNG, JPG, JPEG, or WEBP files up to 8 MB.
+Uploads: PNG/JPG/JPEG/WEBP, max 8 MB.
 
-## Deployment
+## Deployment options (no-slow-load)
 
-`render.yaml` defines a Render web service named `neurovision`:
+Render free web services sleep after inactivity (cold start). Better options for this app:
 
-- `rootDir: backend`
-- Build: `pip install -r requirements.txt`
-- Start: `gunicorn --bind 0.0.0.0:$PORT app:app`
-- Python 3.11
-- Render-generated `SECRET_KEY`
+| Option | Why use it | Notes |
+|---|---|---|
+| **Hugging Face Spaces (Docker)** | Simple for ML demos, supports Flask/Docker | Free tier can sleep; easy Git push deploy |
+| **Fly.io** | Fast container deploy, can keep 1 machine running | Small always-on VM avoids cold starts (paid small VM) |
+| **Koyeb** | Simple container/web deploy | Free tier available; check sleep/limits |
+| **Google Cloud Run** | Fast, scalable, HTTPS by default | Scales to zero by default (cold start); set min instances=1 to stay warm (cost) |
+| **Railway** | Very easy GitHub deploy | Usually paid after trial/credits |
+| **Small VPS (Hetzner/DO) + Docker/Nginx** | Always on, predictable, no cold starts | Best if you want it always fast; ~$4-7/mo |
 
-Because `backend/app.py` resolves paths relative to the repository root, keep `backend/`, `data/`, and `models/` together at the same level when deploying.
+Recommended for a class/demo: **Hugging Face Spaces (Docker)** for easiest free hosting, or a **small Fly.io/VPS always-on** if you want no cold start.
 
-Set `SECRET_KEY` explicitly outside local development. Only load trusted checkpoint files: inference uses `torch.load(..., weights_only=False)`.
+### Docker quick deploy (works on most platforms)
+
+Create a `Dockerfile` (if your platform needs one) with a Python 3.11 image, install `backend/requirements.txt`, copy the repo, and run:
+
+```bash
+gunicorn --bind 0.0.0.0:$PORT --chdir backend app:app
+```
+
+Set `SECRET_KEY` in production. Only load trusted model checkpoints (`torch.load(..., weights_only=False)` is used).
 
 ## Troubleshooting
 
-- **Prediction returns 503** — confirm `models/skin_model.pt` exists and start the app from the repository root or via `python backend/app.py`.
-- **Forecast panel shows a flat line** — check `/api/health`; the app may be using `baseline_fallback` because the GRU output failed its sanity check.
-- **French/English text does not switch** — ensure session cookies are enabled; language is stored in the Flask session.
+- **`/api/predict` 503** - ensure `models/skin_model.pt` exists.
+- **Forecast unavailable/offline** - app will use embedded fallback data when live `yfinance` data can't be fetched; check `/api/health` and server logs.
+- **Language not switching** - enable session cookies.
