@@ -1,165 +1,92 @@
 # NeuroVision-SN
 
-NeuroVision-SN is a bilingual (English/French) deep-learning dashboard built with Flask and PyTorch. It brings two models into one clean interface:
+NeuroVision-SN is a bilingual (English/French) deep-learning demo built with **Streamlit** and **PyTorch**. It brings two models into one clean interface:
 
-1. **Skin disease classification** - upload a skin image and get a prediction with class probabilities.
-2. **Microsoft stock forecasting** - view recent MSFT prices and a 20-business-day GRU forecast.
+- **Skin disease classifier** (CNN) - upload a skin image and get a predicted class plus class probabilities.
+- **Microsoft stock forecast** (GRU) - 20-business-day MSFT close-price forecast using a 60-day lookback and live `yfinance` data (with offline fallback bundled in the model).
 
-Built as a master's deep-learning project with reproducible notebooks, local PyTorch checkpoints, and a responsive web UI.
+> Educational demo only. The skin classifier is not a medical device, and the stock forecast is not financial advice.
 
-> **Disclaimer:** Educational prototype only. The skin classifier is not a medical device. The stock forecast is not financial advice.
-
-## Features
-
-- Drag-and-drop skin image upload with preview
-- Checkpoint-driven CNN classifier (class names / image size / normalization loaded from checkpoint metadata)
-- CPU-only inference (no GPU required)
-- 20-business-day Microsoft forecast chart + table
-- GRU forecast runs directly from the saved model: uses live `yfinance` data when available, with an offline fallback embedded in the model
-- English/French language switch
-- `/api/health` status endpoint
-- Responsive dashboard (no external CDN assets)
-
-## Project structure
+## Project Layout
 
 ```text
 NeuroVision-SN/
-├── backend/
-│   ├── app.py                 # Flask app, model loading, inference, forecast API
-│   ├── requirements.txt
-│   ├── Procfile
-│   ├── runtime.txt
-│   ├── static/
-│   │   ├── css/styles.css
-│   │   └── js/app.js
-│   └── templates/
-│       ├── base.html
-│       └── index.html
-├── dataset/
-│   └── CNN_Skin_Disease/Dataset_Gabungan/{Chickenpox,Measles,Monkeypox,Normal}/
-├── models/
-│   ├── skin_model.pt          # Skin classifier checkpoint
-│   └── gru_stock_model.pt     # Return-based GRU stock model (used by frontend)
-├── notebooks/
-│   ├── CNN_skin_classification.ipynb
-│   └── Microsoft_GRU_Timeseries_fixed.ipynb
-└── README.md
+|-- backend/
+|   |-- app.py                 # Streamlit app, model loading, inference, forecast
+|   |-- requirements.txt       # Python dependencies
+|-- models/
+|   |-- skin_model.pt          # Skin classifier checkpoint
+|   |-- gru_stock_model.pt     # MSFT GRU return-forecast model (with offline fallback data)
+|-- notebooks/
+|   |-- Microsoft_GRU_Timeseries_fixed.ipynb
+|   |-- clean_fixed.ipynb
+|-- Dockerfile
+|-- streamlit_app.py           # Root Streamlit entrypoint
+|-- requirements.txt           # Root deps (for Streamlit Cloud)
 ```
-
-## Quick start
-
-### 1. Clone
-
-```bash
-git clone https://github.com/Enow-brenda/NeuroVision-Macgpt.git
-cd NeuroVision-Macgpt
-```
-
-### 2. Create a virtual environment
-
-Windows PowerShell:
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
-
-macOS/Linux:
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
-
-### 3. Install dependencies
-
-```bash
-pip install -r backend/requirements.txt
-```
-
-### 4. Run
-
-```bash
-python backend/app.py
-```
-
-Open <http://localhost:5000> (`PORT` and `FLASK_DEBUG=1` supported).
 
 ## Models
 
-### Skin disease classifier
+### Skin classifier (CNN)
 
-`notebooks/CNN_skin_classification.ipynb` documents the workflow:
-- Audited 1,429 raw images across `Chickenpox`, `Measles`, `Monkeypox`, `Normal`
-- Removed exact/near-duplicate images (perceptual hashing) and used a leakage-safe grouped split
-- Compared scratch and transfer models; deployed the selected transfer CNN checkpoint
+- Input: RGB image (resized to model `img_size`, ImageNet normalization by default)
+- Output: 4 classes (`Acne`, `Eczema`, `Healthy skin`, `Psoriasis`)
+- Checkpoint metadata: `arch`, `classes`, `img_size`, `mean`, `std`, `model_state`
 
-The Flask app loads `models/skin_model.pt` from checkpoint metadata (`arch`, `classes`, `img_size`, `mean`, `std`), so compatible checkpoints can be swapped without code changes.
+### Stock forecast (GRU)
 
-### Microsoft stock forecast (GRU)
+- Ticker: `MSFT`
+- Task: direct 20-business-day **close return** forecast (reconstructed to prices)
+- Lookback: 60 days
+- Input features: `Open`, `High`, `Low`, `Volume`, `Close`
+- Model: 2-layer GRU (`64 -> 32`) + dense head, trained in `notebooks/Microsoft_GRU_Timeseries_fixed.ipynb`
+- Inference: fetches recent MSFT OHLCV via `yfinance`; if unavailable, uses offline fallback data embedded in `models/gru_stock_model.pt` (or `STOCK_FALLBACK_CSV`).
 
-`notebooks/Microsoft_GRU_Timeseries_fixed.ipynb` trains the stock model:
-- Input: 60-day lookback window of OHLCV percentage returns
-- Model: 2-layer GRU (`64 -> 32`) + dense head, direct 20-day output
-- Target: next 20 daily Close returns (reconstructed to prices for evaluation/forecast)
-- Split: chronological train/validation/test (no shuffle), scalers fit on training data only
-- Evaluation: compared against a persistence baseline (daily MSFT is near random-walk, so beating baseline is not guaranteed)
+## Run Locally
 
-The backend loads `models/gru_stock_model.pt` and forecasts directly:
-- **Live mode:** downloads recent MSFT OHLCV with `yfinance`, then predicts the next 20 business days.
-- **Offline fallback:** uses recent fallback data embedded in the model (or `data/stock/MSFT_daily.csv` if present) when live data is unavailable.
-
-## API
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/` | Dashboard |
-| `GET` | `/api/health` | Model availability/status |
-| `POST` | `/api/predict` | Skin prediction (`image` form field) |
-| `GET` | `/api/forecast` | 20-day stock forecast + recent history |
-| `GET` | `/set_language/<en|fr>?next=/` | Switch language |
-
-Example prediction response:
-
-```json
-{
-  "class": "Normal",
-  "confidence": 0.98,
-  "probabilities": {"Chickenpox": 0.01, "Measles": 0.0, "Monkeypox": 0.01, "Normal": 0.98},
-  "model": "skin_model.pt",
-  "arch": "densenet121"
-}
+```powershell
+cd "D:\Masters stuff\deep learning\NeuroVision-SN"
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+streamlit run backend/app.py
 ```
 
-Uploads: PNG/JPG/JPEG/WEBP, max 8 MB.
+Open the local URL shown by Streamlit (usually <http://localhost:8501>). You can also run `streamlit run streamlit_app.py`.
 
-## Deployment options (no-slow-load)
+Environment overrides:
 
-Render free web services sleep after inactivity (cold start). Better options for this app:
+- `STOCK_MODEL_PATH` - path to the GRU `.pt` model
+- `STOCK_FALLBACK_CSV` - optional offline MSFT OHLCV CSV fallback
+- `SKIN_MODEL_PATH` - path to the skin classifier `.pt`
 
-| Option | Why use it | Notes |
-|---|---|---|
-| **Hugging Face Spaces (Docker)** | Simple for ML demos, supports Flask/Docker | Free tier can sleep; easy Git push deploy |
-| **Fly.io** | Fast container deploy, can keep 1 machine running | Small always-on VM avoids cold starts (paid small VM) |
-| **Koyeb** | Simple container/web deploy | Free tier available; check sleep/limits |
-| **Google Cloud Run** | Fast, scalable, HTTPS by default | Scales to zero by default (cold start); set min instances=1 to stay warm (cost) |
-| **Railway** | Very easy GitHub deploy | Usually paid after trial/credits |
-| **Small VPS (Hetzner/DO) + Docker/Nginx** | Always on, predictable, no cold starts | Best if you want it always fast; ~$4-7/mo |
+## Docker
 
-Recommended for a class/demo: **Hugging Face Spaces (Docker)** for easiest free hosting, or a **small Fly.io/VPS always-on** if you want no cold start.
-
-### Docker quick deploy (works on most platforms)
-
-Create a `Dockerfile` (if your platform needs one) with a Python 3.11 image, install `backend/requirements.txt`, copy the repo, and run:
-
-```bash
-gunicorn --bind 0.0.0.0:$PORT --chdir backend app:app
+```powershell
+docker build -t neurovision-sn .
+docker run --rm -p 8501:8501 neurovision-sn
 ```
 
-Set `SECRET_KEY` in production. Only load trusted model checkpoints (`torch.load(..., weights_only=False)` is used).
+Open <http://localhost:8501>.
 
-## Troubleshooting
+## Deploy (recommended: Streamlit Community Cloud)
 
-- **`/api/predict` 503** - ensure `models/skin_model.pt` exists.
-- **Forecast unavailable/offline** - app will use embedded fallback data when live `yfinance` data can't be fetched; check `/api/health` and server logs.
-- **Language not switching** - enable session cookies.
+1. Push this repo to GitHub (public repo is easiest for free Community Cloud).
+2. In Streamlit Community Cloud, create a new app from the repo.
+3. Set **Main file path** to `backend/app.py` (or `streamlit_app.py`).
+4. Deploy.
+
+Notes:
+- The app uses CPU PyTorch; first boot can be slow while dependencies/models load.
+- Live forecast needs outbound access to Yahoo Finance (`yfinance`); if blocked, the app falls back to the bundled offline data.
+- Other options: Hugging Face Spaces (Docker), Render/Fly.io (container). Keep secrets out of the repo.
+
+## Retraining / Updating
+
+- Stock model: run `notebooks/Microsoft_GRU_Timeseries_fixed.ipynb` (it exports `models/gru_stock_model.pt`).
+- Skin model: run `notebooks/clean_fixed.ipynb` (or your training notebook) and export a compatible checkpoint to `models/skin_model.pt`.
+
+## Notes
+
+- Keep raw/large datasets out of Git when possible (`data/` is gitignored by default).
+- The Streamlit app loads models directly from `models/` and forecasts from live market data at runtime.

@@ -15,8 +15,9 @@ RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/wh
 
 COPY backend /app/backend
 COPY models /app/models
+COPY streamlit_app.py /app/streamlit_app.py
 
-ENV PORT=7860
-EXPOSE 7860
+ENV PORT=8501
+EXPOSE 8501
 
-CMD ["sh", "-c", "gunicorn --bind 0.0.0.0:${PORT} --chdir backend app:app --workers 1 --threads 2 --timeout 120"]
+CMD ["sh", "-c", "streamlit run backend/app.py --server.address 0.0.0.0 --server.port ${PORT} --server.headless true"]

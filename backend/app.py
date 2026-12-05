@@ -1,15 +1,13 @@
 from __future__ import annotations
 
-import io
 import os
-import threading
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import streamlit as st
 import torch
 import torch.nn as nn
-from flask import Flask, flash, g, jsonify, redirect, render_template, request, session, url_for
 from PIL import Image, ImageOps
 from torchvision import models, transforms
 
@@ -22,166 +20,115 @@ SKIN_MODEL_PATH = Path(os.environ.get("SKIN_MODEL_PATH", str(MODELS_DIR / "skin_
 DEVICE = torch.device("cpu")
 STOCK_TICKER = "MSFT"
 
-app = Flask(__name__, static_folder="static", template_folder="templates")
-app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "neurovision-local-dev-key")
-app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
-
-TRANSLATIONS = {
+TEXT = {
     "en": {
-        "brand": "NeuroVision",
-        "nav_skin": "Skin classifier",
-        "nav_stock": "Stock forecast",
-        "hero_eyebrow": "Deep learning, made clear",
-        "hero_title": "Two models. One clean workspace.",
-        "hero_text": "Upload a skin image for a CNN diagnosis preview, or generate Microsoft's next 20 business-day prices with a GRU forecast.",
-        "badge_pytorch": "PyTorch",
-        "badge_cnn": "CNN model",
-        "badge_gru": "GRU forecast",
-        "skin_title": "Skin disease classifier",
-        "skin_subtitle": "Transfer CNN trained on the local skin dataset",
-        "skin_drop": "Drop an image here or click to browse",
-        "skin_hint": "PNG, JPG or WEBP · max 8 MB",
-        "skin_button": "Analyze image",
-        "skin_loading": "Analyzing…",
-        "skin_result": "Prediction",
-        "skin_confidence": "Confidence",
-        "skin_probabilities": "Class probabilities",
-        "skin_empty": "Your result will appear here.",
-        "stock_title": "Microsoft 20-day forecast",
-        "stock_subtitle": "Direct multi-output GRU on adjusted close",
-        "stock_button": "Refresh forecast",
-        "stock_loading": "Forecasting…",
-        "stock_next": "Next business day",
-        "stock_horizon": "20-day horizon",
-        "stock_table_date": "Date",
-        "stock_table_price": "Forecast",
-        "stock_table_day": "Day",
-        "stock_metrics": "Test RMSE",
-        "stock_source": "Source",
-        "footer": "NeuroVision · Master's deep learning project",
-        "lang_label": "FR",
-        "ready": "Models loaded",
-        "not_ready": "Waiting for model files",
-        "error_predict": "Could not analyze the image. Please try another file.",
-        "error_forecast": "Forecast is temporarily unavailable.",
-        "invalid_file": "Please choose a PNG, JPG or WEBP image.",
-        "no_file": "Please choose an image first.",
-        "model_missing": "No checkpoint found yet",
-        "baseline_fallback": "Flat baseline fallback",
-        "saved_output": "Saved notebook output",
-        "gru_model": "GRU checkpoint",
-        "chart_title": "Recent actuals vs 20-day forecast",
-        "actual": "Actual",
-        "forecast": "Forecast",
+        "eyebrow": "AI-powered health & market intelligence",
+        "title": "NeuroVision",
+        "subtitle": "A calm workspace for two deep-learning models.",
+        "lead": "Upload a skin image for an instant CNN prediction, or generate a 20-day Microsoft price outlook with a GRU time-series model.",
+        "skin_tab": "Skin classifier",
+        "stock_tab": "Stock forecast",
+        "skin_header": "Skin disease classifier",
+        "skin_sub": "Upload a clear photo of the skin area. The model returns the most likely class and confidence scores.",
+        "upload": "Drop a skin image here",
+        "predict": "Analyze image",
+        "result": "Top prediction",
+        "confidence": "Confidence",
+        "probs": "Class probabilities",
+        "no_image": "Upload an image to see the prediction.",
+        "stock_header": "Microsoft 20-day forecast",
+        "stock_sub": "A GRU model forecasts the next 20 business days from the latest 60-day market window.",
+        "run_forecast": "Refresh forecast",
+        "last_close": "Last close",
+        "next_day": "Next business day",
+        "horizon": "20-day outlook",
+        "rmse": "Test RMSE (GRU / baseline)",
+        "source": "Source",
+        "chart": "Price history & forecast",
+        "table": "Forecast details",
+        "warn_offline": "Live market data unavailable - showing an offline forecast from data bundled with the model.",
+        "warn_flat": "Model output looked unrealistic; showing a conservative flat baseline instead.",
+        "model_missing": "Model file not found.",
+        "disclaimer_skin": "Educational demo only - not a medical device. Consult a professional for diagnosis.",
+        "disclaimer_stock": "Not financial advice. Forecasts are model estimates and may be wrong.",
+        "about": "About",
+        "about_skin": "CNN image classifier trained on labeled skin-condition images. Outputs class probabilities (softmax).",
+        "about_stock": "2-layer GRU trained on MSFT OHLCV returns (60-day lookback, 20-day horizon). Uses live Yahoo Finance data when available.",
+        "classes": "Classes",
+        "arch": "Architecture",
+        "ready": "Ready",
+        "missing": "Missing",
+        "input": "Input",
+        "result_label": "Result",
+        "drop_hint": "Drop an image to begin",
+        "drop_types": "PNG, JPG or WEBP",
+        "ready_hint": "Ready. Click **Analyze image** to run the model.",
+        "models": "Models",
+        "note": "Predictions are for demonstration/education only.",
     },
     "fr": {
-        "brand": "NeuroVision",
-        "nav_skin": "Classificateur peau",
-        "nav_stock": "Prévision bourse",
-        "hero_eyebrow": "Le deep learning, en clair",
-        "hero_title": "Deux modèles. Un espace propre.",
-        "hero_text": "Déposez une image de peau pour un aperçu CNN, ou générez les 20 prochains jours boursiers de Microsoft avec un GRU.",
-        "badge_pytorch": "PyTorch",
-        "badge_cnn": "Modèle CNN",
-        "badge_gru": "Prévision GRU",
-        "skin_title": "Classificateur de maladies cutanées",
-        "skin_subtitle": "Modèle CNN de transfert entraîné sur le jeu de données cutanées local",
-        "skin_drop": "Déposez une image ici ou cliquez pour parcourir",
-        "skin_hint": "PNG, JPG ou WEBP · max 8 Mo",
-        "skin_button": "Analyser l'image",
-        "skin_loading": "Analyse…",
-        "skin_result": "Prédiction",
-        "skin_confidence": "Confiance",
-        "skin_probabilities": "Probabilités par classe",
-        "skin_empty": "Votre résultat apparaîtra ici.",
-        "stock_title": "Prévision Microsoft sur 20 jours",
-        "stock_subtitle": "GRU multi-sorties sur le prix ajusté",
-        "stock_button": "Actualiser la prévision",
-        "stock_loading": "Prévision…",
-        "stock_next": "Prochain jour ouvré",
-        "stock_horizon": "Horizon 20 jours",
-        "stock_table_date": "Date",
-        "stock_table_price": "Prévision",
-        "stock_table_day": "Jour",
-        "stock_metrics": "RMSE test",
-        "stock_source": "Source",
-        "footer": "NeuroVision · Projet master deep learning",
-        "lang_label": "EN",
-        "ready": "Modèles chargés",
-        "not_ready": "En attente des fichiers modèle",
-        "error_predict": "Impossible d'analyser l'image. Essayez un autre fichier.",
-        "error_forecast": "La prévision est temporairement indisponible.",
-        "invalid_file": "Choisissez une image PNG, JPG ou WEBP.",
-        "no_file": "Choisissez d'abord une image.",
-        "model_missing": "Aucun checkpoint trouvé",
-        "baseline_fallback": "Repli baseline constant",
-        "saved_output": "Sortie notebook sauvegardée",
-        "gru_model": "Checkpoint GRU",
-        "chart_title": "Réel récent vs prévision 20 jours",
-        "actual": "Réel",
-        "forecast": "Prévision",
+        "eyebrow": "Intelligence sante & marche par IA",
+        "title": "NeuroVision",
+        "subtitle": "Un espace clair pour deux modeles de deep learning.",
+        "lead": "Deposez une image cutanee pour une prediction CNN instantanee, ou genere une projection Microsoft sur 20 jours avec un modele GRU.",
+        "skin_tab": "Classificateur peau",
+        "stock_tab": "Prevision bourse",
+        "skin_header": "Classificateur de maladies cutanees",
+        "skin_sub": "Deposez une photo nette de la zone. Le modele renvoie la classe la plus probable et les scores de confiance.",
+        "upload": "Deposez une image ici",
+        "predict": "Analyser l'image",
+        "result": "Prediction principale",
+        "confidence": "Confiance",
+        "probs": "Probabilites par classe",
+        "no_image": "Deposez une image pour voir la prediction.",
+        "stock_header": "Prevision Microsoft sur 20 jours",
+        "stock_sub": "Un modele GRU prevoit les 20 prochains jours ouvres a partir des 60 derniers jours de marche.",
+        "run_forecast": "Actualiser la prevision",
+        "last_close": "Dernier cours",
+        "next_day": "Prochain jour ouvre",
+        "horizon": "Perspective 20 jours",
+        "rmse": "RMSE test (GRU / baseline)",
+        "source": "Source",
+        "chart": "Historique et prevision",
+        "table": "Details de la prevision",
+        "warn_offline": "Donnees de marche en direct indisponibles - affichage d'une prevision hors ligne embarquee dans le modele.",
+        "warn_flat": "Sortie du modele irrealiste ; affichage d'une baseline prudente constante.",
+        "model_missing": "Fichier modele introuvable.",
+        "disclaimer_skin": "Demo educative uniquement - pas un dispositif medical. Consultez un professionnel pour un diagnostic.",
+        "disclaimer_stock": "Pas un conseil financier. Les previsions sont des estimations et peuvent etre fausses.",
+        "about": "A propos",
+        "about_skin": "Classificateur CNN entraine sur des images annotees. Sort des probabilites par classe (softmax).",
+        "about_stock": "GRU a 2 couches entraine sur les rendements MSFT OHLCV (fenetre 60 jours, horizon 20 jours). Utilise Yahoo Finance en direct si disponible.",
+        "classes": "Classes",
+        "arch": "Architecture",
+        "ready": "Pret",
+        "missing": "Manquant",
+        "input": "Entree",
+        "result_label": "Resultat",
+        "drop_hint": "Deposez une image pour commencer",
+        "drop_types": "PNG, JPG ou WEBP",
+        "ready_hint": "Pret. Cliquez sur **Analyser l'image** pour lancer le modele.",
+        "models": "Modeles",
+        "note": "Predictions a but demonstratif/educatif uniquement.",
     },
 }
-
-JS_KEYS = [
-    "error_predict", "error_forecast", "invalid_file", "no_file", "skin_loading",
-    "stock_loading", "actual", "forecast", "stock_next", "stock_source",
-    "baseline_fallback", "saved_output", "gru_model", "chart_title",
-]
-
-
-class ModelNotReady(Exception):
-    pass
 
 
 class SkinScratchCNN(nn.Module):
     def __init__(self, dropout: float = 0.3, num_classes: int = 4):
         super().__init__()
         self.features = nn.Sequential(
-            nn.Conv2d(3, 32, kernel_size=3, padding=1),
-            nn.BatchNorm2d(32),
-            nn.ReLU(inplace=True),
-            nn.MaxPool2d(2),
-            nn.Conv2d(32, 64, kernel_size=3, padding=1),
-            nn.BatchNorm2d(64),
-            nn.ReLU(inplace=True),
-            nn.MaxPool2d(2),
-            nn.Conv2d(64, 128, kernel_size=3, padding=1),
-            nn.BatchNorm2d(128),
-            nn.ReLU(inplace=True),
-            nn.MaxPool2d(2),
+            nn.Conv2d(3, 32, kernel_size=3, padding=1), nn.BatchNorm2d(32), nn.ReLU(inplace=True), nn.MaxPool2d(2),
+            nn.Conv2d(32, 64, kernel_size=3, padding=1), nn.BatchNorm2d(64), nn.ReLU(inplace=True), nn.MaxPool2d(2),
+            nn.Conv2d(64, 128, kernel_size=3, padding=1), nn.BatchNorm2d(128), nn.ReLU(inplace=True), nn.MaxPool2d(2),
         )
-        self.head = nn.Sequential(
-            nn.AdaptiveAvgPool2d(1),
-            nn.Flatten(),
-            nn.Dropout(dropout),
-            nn.Linear(128, num_classes),
-        )
+        self.head = nn.Sequential(nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Dropout(dropout), nn.Linear(128, num_classes))
 
     def forward(self, x):
         return self.head(self.features(x))
 
 
-class GRUModel(nn.Module):
-    """Legacy 1-feature GRU used by the old notebook artifact."""
-    def __init__(self, input_dim=1, hidden_dim=32, num_layers=2, output_dim=20, dropout=0.2):
-        super().__init__()
-        self.gru = nn.GRU(
-            input_size=input_dim,
-            hidden_size=hidden_dim,
-            num_layers=num_layers,
-            batch_first=True,
-            dropout=dropout if num_layers > 1 else 0.0,
-        )
-        self.fc = nn.Linear(hidden_dim, output_dim)
-
-    def forward(self, x):
-        sequence_output, _ = self.gru(x)
-        return self.fc(sequence_output[:, -1, :])
-
-
 class StockGRU(nn.Module):
-    """Return-based 2-layer GRU (matches Microsoft_GRU_Timeseries_fixed.ipynb)."""
     def __init__(self, input_size=5, hidden_size1=64, hidden_size2=32, horizon=20, dropout=0.2):
         super().__init__()
         self.gru1 = nn.GRU(input_size=input_size, hidden_size=hidden_size1, batch_first=True)
@@ -194,71 +141,14 @@ class StockGRU(nn.Module):
         output = self.dropout(output)
         output, _ = self.gru2(output)
         last_output = output[:, -1, :]
-        predictions = self.fc(last_output)
-        return predictions.unsqueeze(-1)
-
-
-_skin_lock = threading.Lock()
-_gru_lock = threading.Lock()
-_skin_cache = {}
-_gru_cache = {}
-
-ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}
-
-
-@app.before_request
-def set_language():
-    requested = request.args.get("lang")
-    if requested in TRANSLATIONS:
-        session["lang"] = requested
-    g.lang = session.get("lang", "en")
-    if g.lang not in TRANSLATIONS:
-        g.lang = "en"
-    g.t = TRANSLATIONS[g.lang]
-
-
-@app.context_processor
-def inject_i18n():
-    return {
-        "lang": g.lang,
-        "t": g.t,
-        "other_lang": "fr" if g.lang == "en" else "en",
-        "js_strings": {key: g.t[key] for key in JS_KEYS},
-    }
-
-
-@app.errorhandler(ModelNotReady)
-def handle_model_not_ready(error):
-    if request.path.startswith("/api/"):
-        return jsonify({"ready": False, "error": str(error)}), 503
-    flash(str(error), "warning")
-    return redirect(url_for("index"))
-
-
-@app.errorhandler(413)
-def handle_too_large(_error):
-    if request.path.startswith("/api/"):
-        return jsonify({"error": "File too large. Maximum size is 8 MB."}), 413
-    flash("File too large. Maximum size is 8 MB.", "warning")
-    return redirect(url_for("index"))
-
-
-def allowed_file(filename: str) -> bool:
-    return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
+        return self.fc(last_output).unsqueeze(-1)
 
 
 ARCH_ALIASES = {
-    "mobilenet_v3_large": "mobilenet_v3",
-    "mobilenetv3": "mobilenet_v3",
-    "mobilenet_v3": "mobilenet_v3",
-    "mobilenet_v2": "mobilenet_v2",
-    "mobilenetv2": "mobilenet_v2",
-    "resnet18": "resnet18",
-    "densenet121": "densenet121",
-    "efficientnet_b0": "efficientnet_b0",
-    "efficientnet-b0": "efficientnet_b0",
-    "scratch_cnn": "SkinScratchCNN",
-    "skinscratchcnn": "SkinScratchCNN",
+    "mobilenet_v3_large": "mobilenet_v3", "mobilenetv3": "mobilenet_v3", "mobilenet_v3": "mobilenet_v3",
+    "mobilenet_v2": "mobilenet_v2", "mobilenetv2": "mobilenet_v2", "resnet18": "resnet18",
+    "densenet121": "densenet121", "efficientnet_b0": "efficientnet_b0", "efficientnet-b0": "efficientnet_b0",
+    "scratch_cnn": "SkinScratchCNN", "skinscratchcnn": "SkinScratchCNN",
 }
 
 
@@ -272,31 +162,22 @@ def infer_arch_from_state(state_dict: dict) -> str | None:
     keys = list(state_dict.keys())
     if not keys:
         return None
-    if any(key.startswith("features.denseblock") for key in keys):
+    if any(k.startswith("features.denseblock") for k in keys):
         return "densenet121"
-    if any(key.startswith("features.0.0") or "classifier.3.weight" in key for key in keys):
-        if any("features.0.0" in key for key in keys):
-            return "mobilenet_v3"
-    if any(key.startswith("classifier.1.weight") and key.startswith("classifier.1.") for key in keys) and any(key.startswith("features.0.1") for key in keys):
-        return "efficientnet_b0"
-    if any(key.startswith("layer1.") and key == "fc.weight" for key in keys):
+    if any(k.startswith("features.0.0") or k == "classifier.3.weight" for k in keys) and any("features.0.0" in k for k in keys):
+        return "mobilenet_v3"
+    if any(k.startswith("layer1.") for k in keys) and "fc.weight" in keys:
         return "resnet18"
-    if any(key.startswith("features.0.0") for key in keys) and any(key == "classifier.1.weight" for key in keys):
+    if any(k.startswith("features.0.0") for k in keys) and "classifier.1.weight" in keys:
         return "mobilenet_v2"
-    if any(key.startswith("head.") and key.startswith("features.") for key in keys):
+    if any(k.startswith("head.") for k in keys) and any(k.startswith("features.") for k in keys):
         return "SkinScratchCNN"
     return None
 
 
 def format_arch_name(arch: str | None) -> str:
-    names = {
-        "densenet121": "DenseNet121",
-        "mobilenet_v3": "MobileNetV3-Large",
-        "mobilenet_v2": "MobileNetV2",
-        "resnet18": "ResNet18",
-        "efficientnet_b0": "EfficientNet-B0",
-        "SkinScratchCNN": "Scratch CNN",
-    }
+    names = {"densenet121": "DenseNet121", "mobilenet_v3": "MobileNetV3-Large", "mobilenet_v2": "MobileNetV2",
+             "resnet18": "ResNet18", "efficientnet_b0": "EfficientNet-B0", "SkinScratchCNN": "Scratch CNN"}
     normalized = normalize_arch(arch)
     return names.get(normalized, str(arch or "Unknown model"))
 
@@ -305,13 +186,11 @@ def build_skin_model(checkpoint, num_classes):
     state_dict = checkpoint["model_state"]
     arch = normalize_arch(checkpoint.get("arch") or infer_arch_from_state(state_dict))
     dropout = float(checkpoint.get("dropout", 0.3))
-
     if arch == "SkinScratchCNN":
         model = SkinScratchCNN(dropout=dropout, num_classes=num_classes)
     elif arch == "mobilenet_v3":
         base = models.mobilenet_v3_large(weights=None)
-        in_features = base.classifier[3].in_features
-        base.classifier[3] = nn.Linear(in_features, num_classes)
+        base.classifier[3] = nn.Linear(base.classifier[3].in_features, num_classes)
         model = base
     elif arch == "mobilenet_v2":
         base = models.mobilenet_v2(weights=None)
@@ -325,125 +204,78 @@ def build_skin_model(checkpoint, num_classes):
         model = base
     elif arch == "densenet121":
         base = models.densenet121(weights=None)
-        in_features = base.classifier.in_features
-        base.classifier = nn.Linear(in_features, num_classes)
+        base.classifier = nn.Linear(base.classifier.in_features, num_classes)
         model = base
     elif arch == "efficientnet_b0":
         base = models.efficientnet_b0(weights=None)
-        in_features = base.classifier[1].in_features
-        base.classifier[1] = nn.Linear(in_features, num_classes)
+        base.classifier[1] = nn.Linear(base.classifier[1].in_features, num_classes)
         model = base
     else:
-        raise ModelNotReady(f"Unsupported skin checkpoint architecture: {arch}")
-
+        raise ValueError(f"Unsupported skin checkpoint architecture: {arch}")
     model.load_state_dict(state_dict)
     model.to(DEVICE).eval()
     return model, arch
 
 
-def get_skin_bundle():
-    with _skin_lock:
-        if _skin_cache:
-            return _skin_cache
-        if not SKIN_MODEL_PATH.exists():
-            raise ModelNotReady(f"Skin checkpoint is missing: {SKIN_MODEL_PATH}")
-        checkpoint = torch.load(SKIN_MODEL_PATH, map_location=DEVICE, weights_only=False)
-        if isinstance(checkpoint, dict) and "state_dict" in checkpoint and "model_state" not in checkpoint:
-            checkpoint = {**checkpoint, "model_state": checkpoint["state_dict"]}
-        if isinstance(checkpoint, dict) and "model_state" not in checkpoint and all(isinstance(v, torch.Tensor) for v in checkpoint.values()):
-            checkpoint = {"model_state": checkpoint}
-
-        if not isinstance(checkpoint, dict):
-            raise ModelNotReady("Skin checkpoint format is unsupported.")
-
-        state_dict = checkpoint.get("model_state")
-        classes = checkpoint.get("classes") or checkpoint.get("class_names") or checkpoint.get("labels")
-        if not isinstance(state_dict, dict):
-            raise ModelNotReady("Skin checkpoint is missing model_state.")
-        if not classes:
-            raise ModelNotReady("Skin checkpoint is missing class names (classes/class_names/labels).")
-
-        classes = [str(name) for name in classes]
-        arch = normalize_arch(checkpoint.get("arch") or checkpoint.get("model") or infer_arch_from_state(state_dict))
-        size = int(checkpoint.get("img_size") or checkpoint.get("image_size") or 224)
-        mean = [float(value) for value in checkpoint.get("mean", [0.485, 0.456, 0.406])]
-        std = [float(value) for value in checkpoint.get("std", [0.229, 0.224, 0.225])]
-
-        model, resolved_arch = build_skin_model({**checkpoint, "arch": arch, "model_state": state_dict}, len(classes))
-        transform = transforms.Compose([
-            transforms.Resize((size, size)),
-            transforms.ToTensor(),
-            transforms.Normalize(mean=mean, std=std),
-        ])
-        _skin_cache.update({
-            "model": model,
-            "transform": transform,
-            "classes": classes,
-            "path": SKIN_MODEL_PATH.name,
-            "arch": resolved_arch,
-            "arch_label": format_arch_name(resolved_arch),
-            "val_f1": checkpoint.get("best_val_f1") or checkpoint.get("val_f1") or checkpoint.get("f1"),
-        })
-        return _skin_cache
-
-
-def skin_status():
+@st.cache_resource(show_spinner=False)
+def load_skin_bundle():
     if not SKIN_MODEL_PATH.exists():
-        return {"available": False, "path": None, "arch": None, "arch_label": None, "val_f1": None}
-    try:
-        checkpoint = torch.load(SKIN_MODEL_PATH, map_location="cpu", weights_only=False)
-        state_dict = checkpoint.get("model_state", {})
-        arch = normalize_arch(checkpoint.get("arch") or infer_arch_from_state(state_dict))
-        return {
-            "available": True,
-            "path": SKIN_MODEL_PATH.name,
-            "arch": arch,
-            "arch_label": format_arch_name(arch),
-            "val_f1": checkpoint.get("best_val_f1") or checkpoint.get("val_f1"),
-        }
-    except Exception:
-        return {"available": True, "path": SKIN_MODEL_PATH.name, "arch": "unknown", "arch_label": "Unknown model", "val_f1": None}
+        return None
+    checkpoint = torch.load(SKIN_MODEL_PATH, map_location=DEVICE, weights_only=False)
+    if isinstance(checkpoint, dict) and "state_dict" in checkpoint and "model_state" not in checkpoint:
+        checkpoint = {**checkpoint, "model_state": checkpoint["state_dict"]}
+    if isinstance(checkpoint, dict) and "model_state" not in checkpoint and all(isinstance(v, torch.Tensor) for v in checkpoint.values()):
+        checkpoint = {"model_state": checkpoint}
+    state_dict = checkpoint.get("model_state")
+    classes = checkpoint.get("classes") or checkpoint.get("class_names") or checkpoint.get("labels")
+    if not isinstance(state_dict, dict) or not classes:
+        return None
+    classes = [str(n) for n in classes]
+    arch = normalize_arch(checkpoint.get("arch") or checkpoint.get("model") or infer_arch_from_state(state_dict))
+    size = int(checkpoint.get("img_size") or checkpoint.get("image_size") or 224)
+    mean = [float(v) for v in checkpoint.get("mean", [0.485, 0.456, 0.406])]
+    std = [float(v) for v in checkpoint.get("std", [0.229, 0.224, 0.225])]
+    model, resolved_arch = build_skin_model({**checkpoint, "arch": arch, "model_state": state_dict}, len(classes))
+    transform = transforms.Compose([transforms.Resize((size, size)), transforms.ToTensor(), transforms.Normalize(mean=mean, std=std)])
+    return {"model": model, "transform": transform, "classes": classes, "arch_label": format_arch_name(resolved_arch),
+            "val_f1": checkpoint.get("best_val_f1") or checkpoint.get("val_f1")}
 
 
-def get_gru_bundle():
-    with _gru_lock:
-        if _gru_cache:
-            return _gru_cache
-        if not STOCK_MODEL_PATH.exists():
-            raise ModelNotReady(f"Stock model is missing: {STOCK_MODEL_PATH}")
-        checkpoint = torch.load(STOCK_MODEL_PATH, map_location=DEVICE, weights_only=False)
-
-        model = StockGRU(
-            input_size=int(checkpoint.get("input_dim", 5)),
-            hidden_size1=int(checkpoint.get("hidden_size1", 64)),
-            hidden_size2=int(checkpoint.get("hidden_size2", 32)),
-            horizon=int(checkpoint.get("horizon", 20)),
-            dropout=float(checkpoint.get("dropout", 0.2)),
-        )
-        model.load_state_dict(checkpoint["model_state"])
-        model.to(DEVICE).eval()
-        _gru_cache.update({
-            "model": model,
-            "lookback": int(checkpoint.get("lookback", 60)),
-            "horizon": int(checkpoint.get("horizon", 20)),
-            "input_features": checkpoint.get("input_features", ["Open","High","Low","Volume","Close"]),
-            "x_mean": np.array(checkpoint["x_scaler_mean"], dtype=np.float32),
-            "x_scale": np.array(checkpoint["x_scaler_scale"], dtype=np.float32),
-            "y_mean": np.array(checkpoint["y_scaler_mean"], dtype=np.float32),
-            "y_scale": np.array(checkpoint["y_scaler_scale"], dtype=np.float32),
-            "rmse": checkpoint.get("test_rmse"),
-            "baseline_rmse": checkpoint.get("baseline_rmse"),
-            "fallback_recent_data": checkpoint.get("fallback_recent_data"),
-        })
-        return _gru_cache
+@st.cache_resource(show_spinner=False)
+def load_stock_bundle():
+    if not STOCK_MODEL_PATH.exists():
+        return None
+    checkpoint = torch.load(STOCK_MODEL_PATH, map_location=DEVICE, weights_only=False)
+    model = StockGRU(
+        input_size=int(checkpoint.get("input_dim", 5)),
+        hidden_size1=int(checkpoint.get("hidden_size1", 64)),
+        hidden_size2=int(checkpoint.get("hidden_size2", 32)),
+        horizon=int(checkpoint.get("horizon", 20)),
+        dropout=float(checkpoint.get("dropout", 0.2)),
+    )
+    model.load_state_dict(checkpoint["model_state"])
+    model.to(DEVICE).eval()
+    return {
+        "model": model,
+        "lookback": int(checkpoint.get("lookback", 60)),
+        "horizon": int(checkpoint.get("horizon", 20)),
+        "input_features": checkpoint.get("input_features", ["Open", "High", "Low", "Volume", "Close"]),
+        "x_mean": np.array(checkpoint["x_scaler_mean"], dtype=np.float32),
+        "x_scale": np.array(checkpoint["x_scaler_scale"], dtype=np.float32),
+        "y_mean": np.array(checkpoint["y_scaler_mean"], dtype=np.float32),
+        "y_scale": np.array(checkpoint["y_scaler_scale"], dtype=np.float32),
+        "rmse": checkpoint.get("test_rmse"),
+        "baseline_rmse": checkpoint.get("baseline_rmse"),
+        "fallback_recent_data": checkpoint.get("fallback_recent_data"),
+    }
 
 
-def scale_values(values, scale_min, scale):
-    return np.asarray(values, dtype=np.float32) * scale + scale_min
-
-
-def inverse_scale_values(values, scale_min, scale):
-    return (np.asarray(values, dtype=np.float64) - scale_min) / scale
+def predict_skin(bundle, image: Image.Image):
+    tensor = bundle["transform"](image).unsqueeze(0).to(DEVICE)
+    with torch.no_grad():
+        probs = torch.softmax(bundle["model"](tensor), dim=1)[0].detach().cpu().numpy()
+    idx = int(np.argmax(probs))
+    return bundle["classes"][idx], float(probs[idx]), {name: float(p) for name, p in zip(bundle["classes"], probs)}
 
 
 def future_business_dates(last_date, count):
@@ -452,18 +284,17 @@ def future_business_dates(last_date, count):
     while len(dates) < count:
         cursor += pd.Timedelta(days=1)
         if cursor.weekday() < 5:
-            dates.append(cursor.strftime("%Y-%m-%d"))
+            dates.append(cursor)
     return dates
 
 
 def valid_prices(values, last_price):
-    array = np.asarray(values, dtype=float)
-    return bool(np.isfinite(array).all() and (array > 0).all() and (array < last_price * 4).all())
+    arr = np.asarray(values, dtype=float)
+    return bool(np.isfinite(arr).all() and (arr > 0).all() and (arr < last_price * 4).all())
 
 
 def fetch_recent_stock_data(ticker: str, lookback_days: int = 120) -> pd.DataFrame:
     import yfinance as yf
-    # fetch enough calendar days to cover lookback business days + returns
     period_days = max(lookback_days * 3, 260)
     end = pd.Timestamp.utcnow().normalize()
     start = end - pd.Timedelta(days=period_days)
@@ -480,165 +311,323 @@ def fetch_recent_stock_data(ticker: str, lookback_days: int = 120) -> pd.DataFra
 
 
 def load_fallback_stock_data(bundle: dict | None = None) -> pd.DataFrame:
-    # Prefer fallback data embedded in the model artifact (portable, no extra CSV needed)
     if bundle and bundle.get("fallback_recent_data"):
         data = pd.DataFrame(bundle["fallback_recent_data"])
         data.columns = [str(c).lower().replace(" ", "_") for c in data.columns]
         if "date" in data.columns:
             data["date"] = pd.to_datetime(data["date"])
         return data
-
-    # Optional local CSV fallback
     if STOCK_FALLBACK_CSV.exists():
         data = pd.read_csv(STOCK_FALLBACK_CSV)
         data.columns = [str(c).lower().replace(" ", "_") for c in data.columns]
-        if "date" not in data.columns:
-            raise ModelNotReady("Fallback stock CSV is missing a date column.")
         return data
+    raise FileNotFoundError("No stock data available (live fetch failed and no offline fallback).")
 
-    raise ModelNotReady("Stock model needs recent data, but no internet and no offline fallback were available.")
 
-
-def forecast_payload():
-    bundle = get_gru_bundle()
+def forecast_stock(bundle):
     features = bundle["input_features"]
     lookback = int(bundle["lookback"])
     horizon = int(bundle["horizon"])
-
     warning = None
     try:
         frame = fetch_recent_stock_data(STOCK_TICKER, lookback_days=lookback + 40)
-        data_source = "live"
+        data_source = "live (yfinance)"
     except Exception:
         frame = load_fallback_stock_data(bundle)
-        data_source = "offline"
-        warning = "Live market data unavailable; used offline fallback data bundled with the model."
+        data_source = "offline fallback"
+        warning = "offline"
 
     missing = [f for f in features if f.lower() not in frame.columns]
     if missing:
-        raise ModelNotReady(f"Stock data missing columns: {missing}")
+        raise ValueError(f"Stock data missing columns: {missing}")
 
     raw = frame[["date"] + [f.lower() for f in features]].dropna().copy()
     if len(raw) < lookback + 2:
-        raise ModelNotReady("Not enough market data to build a forecast window.")
+        raise ValueError("Not enough market data to build a forecast window.")
 
     close_col = "close" if "close" in raw.columns else features[-1].lower()
     actual_values = raw[close_col].astype(float).to_numpy()
-    actual_dates = pd.to_datetime(raw["date"]).dt.strftime("%Y-%m-%d")
+    actual_dates = pd.to_datetime(raw["date"])
     last_price = float(actual_values[-1])
-    history_size = min(60, len(actual_values))
-    history = [
-        {"date": actual_dates.iloc[index], "value": round(float(actual_values[index]), 2)}
-        for index in range(len(actual_values) - history_size, len(actual_values))
-    ]
 
     returns = raw[[f.lower() for f in features]].astype(float).pct_change().dropna().to_numpy()
     if len(returns) < lookback:
-        raise ModelNotReady("Not enough return history to build a forecast window.")
+        raise ValueError("Not enough return history to build a forecast window.")
     window = returns[-lookback:]
-    x_mean = bundle["x_mean"]
-    x_scale = bundle["x_scale"]
-    x_scaled = (window - x_mean) / (x_scale + 1e-8)
+    x_scaled = (window - bundle["x_mean"]) / (bundle["x_scale"] + 1e-8)
     inputs = torch.tensor(x_scaled, dtype=torch.float32).unsqueeze(0).to(DEVICE)
 
     with torch.no_grad():
         pred_scaled = bundle["model"](inputs).cpu().numpy().reshape(-1, 1)
 
-    y_mean = bundle["y_mean"]
-    y_scale = bundle["y_scale"]
-    pred_returns = (pred_scaled[:, 0] * (y_scale[0] + 1e-8)) + y_mean[0]
-    pred_returns = np.clip(pred_returns, -0.2, 0.2)  # guardrail against extreme spikes
+    pred_returns = (pred_scaled[:, 0] * (bundle["y_scale"][0] + 1e-8)) + bundle["y_mean"][0]
+    pred_returns = np.clip(pred_returns, -0.2, 0.2)
     forecast_values = last_price * np.cumprod(1 + pred_returns[:horizon])
 
+    source = "GRU model"
     if not valid_prices(forecast_values, last_price):
-        warning = "Model output looked unrealistic; showing a flat baseline instead."
+        warning = "flat"
         forecast_values = np.full(horizon, last_price, dtype=float)
-        source = "baseline_fallback"
-    else:
-        source = "gru_model"
+        source = "flat baseline"
 
     forecast_dates = future_business_dates(actual_dates.iloc[-1], horizon)
-    forecast = [
-        {"date": forecast_dates[index], "value": round(float(forecast_values[index]), 2), "day": index + 1}
-        for index in range(horizon)
-    ]
-
-    rmse = bundle.get("rmse")
-    baseline_rmse = bundle.get("baseline_rmse")
+    hist_n = min(60, len(actual_values))
+    history_df = pd.DataFrame({"Date": actual_dates.iloc[-hist_n:].values, "Close": actual_values[-hist_n:]})
+    forecast_df = pd.DataFrame({"Date": forecast_dates, "Predicted_Close": forecast_values})
     return {
-        "source": source,
-        "data_source": data_source,
-        "warning": warning,
-        "rmse": None if rmse is None or not np.isfinite(float(rmse)) else round(float(rmse), 2),
-        "baseline_rmse": None if baseline_rmse is None or not np.isfinite(float(baseline_rmse)) else round(float(baseline_rmse), 2),
-        "last_actual": round(last_price, 2),
-        "history": history,
-        "forecast": forecast,
+        "history": history_df, "forecast": forecast_df, "last_price": last_price,
+        "next_price": float(forecast_values[0]), "horizon_price": float(forecast_values[-1]),
+        "rmse": bundle.get("rmse"), "baseline_rmse": bundle.get("baseline_rmse"),
+        "source": source, "data_source": data_source, "warning": warning,
     }
 
 
-@app.route("/")
-def index():
-    return render_template("index.html", skin=skin_status(), stock_available=STOCK_MODEL_PATH.exists())
+def inject_css():
+    st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+html, body, [class*="css"] { font-family: 'Manrope', sans-serif; }
+.stApp {
+  background:
+    radial-gradient(900px 500px at 10% -10%, rgba(124,58,237,0.18), transparent 60%),
+    radial-gradient(700px 400px at 90% 0%, rgba(59,130,246,0.12), transparent 55%),
+    linear-gradient(180deg, #F7F6FB 0%, #F3F1F8 100%);
+}
+.block-container { padding-top: 1.5rem; padding-bottom: 2.5rem; max-width: 1240px; }
+#MainMenu, footer { visibility: hidden; }
+header[data-testid="stHeader"] { background: transparent; }
+
+.hero {
+  position: relative; padding: 2.4rem 2.6rem; border-radius: 28px;
+  border: 1px solid rgba(124,58,237,0.14);
+  background: linear-gradient(135deg, rgba(255,255,255,0.94) 0%, rgba(248,245,255,0.96) 60%, rgba(243,246,255,0.94) 100%);
+  box-shadow: 0 20px 60px rgba(79,42,160,0.10), 0 2px 6px rgba(0,0,0,0.02);
+  margin-bottom: 1.25rem; overflow: hidden;
+}
+.hero:before {
+  content: ""; position: absolute; top: -120px; right: -80px; width: 320px; height: 320px;
+  background: radial-gradient(circle at 30% 30%, #C4B5FD 0%, #8B5CF6 35%, transparent 70%);
+  opacity: 0.35; filter: blur(10px); pointer-events:none;
+}
+.hero .eyebrow { display:inline-flex; align-items:center; gap:8px; font-size:0.74rem; font-weight:800; letter-spacing:0.16em; text-transform:uppercase; color:#7C3AED; margin-bottom:0.7rem; position:relative; }
+.hero .eyebrow .dot { width:7px; height:7px; background:#7C3AED; border-radius:50%; box-shadow:0 0 0 4px rgba(124,58,237,0.12); display:inline-block; }
+.hero h1 { margin:0 0 0.4rem 0; font-size:2.8rem; line-height:1.05; letter-spacing:-0.035em; color:#1F1B2E; font-weight:800; position:relative; }
+.hero h1 span { color:#7C3AED; }
+.hero .sub { font-size:1.05rem; color:#4B4563; font-weight:600; margin-bottom:0.6rem; position:relative; }
+.hero p { margin:0; color:#6B6680; font-size:1.0rem; line-height:1.75; max-width:760px; position:relative; }
+.pills { margin-top:1.1rem; display:flex; gap:10px; flex-wrap:wrap; position:relative; }
+.pill { padding:7px 14px; border-radius:999px; font-size:0.74rem; font-weight:700; background:#FFFFFF; border:1px solid #E6E1F5; color:#5B4B8A; box-shadow:0 1px 2px rgba(0,0,0,0.03); }
+.pill.accent { background:#F3F0FF; color:#6D28D9; border-color:#DDD6FE; }
+
+.card { background:#FFFFFF; border:1px solid #EAE7F2; border-radius:20px; padding:1.35rem 1.5rem; box-shadow:0 8px 28px rgba(31,27,46,0.05); }
+.card-title { font-size:1.05rem; font-weight:800; color:#1F1B2E; margin:0 0 0.25rem 0; }
+.card-sub { font-size:0.92rem; color:#6F6A84; margin:0; line-height:1.65; }
+.section-label { font-size:0.72rem; font-weight:800; letter-spacing:0.12em; text-transform:uppercase; color:#7C6F9A; margin:0.2rem 0 0.7rem 0; }
+
+div[data-testid="stMetric"] { background:linear-gradient(180deg,#FFFFFF 0%,#FCFAFF 100%); border:1px solid #E8E3F5; border-radius:18px; padding:16px 18px; box-shadow:0 4px 14px rgba(31,27,46,0.04); }
+div[data-testid="stMetric"] label { color:#6F6A84 !important; font-weight:700 !important; font-size:0.78rem !important; }
+div[data-testid="stMetric"] [data-testid="stMetricValue"] { color:#1F1B2E; font-weight:800; font-size:1.65rem; }
+div[data-testid="stMetric"] [data-testid="stMetricDelta"] { font-weight:700; }
+
+.stTabs [data-baseweb="tab-list"] { gap:8px; background:#EFEAF8; padding:6px; border-radius:14px; border:1px solid #E6E0F2; }
+.stTabs [data-baseweb="tab"] { height:44px; border-radius:10px; padding:0 20px; font-weight:700; color:#5E5873; }
+.stTabs [aria-selected="true"] { background:#FFFFFF !important; color:#6D28D9 !important; box-shadow:0 2px 8px rgba(0,0,0,0.06); }
+.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display:none; }
+
+.stButton > button[kind="primary"] { background:linear-gradient(135deg,#7C3AED 0%,#6D28D9 100%); color:#fff; border:0; border-radius:12px; padding:0.72rem 1.2rem; font-weight:700; box-shadow:0 8px 20px rgba(124,58,237,0.28); }
+.stButton > button[kind="primary"]:hover { transform:translateY(-1px); box-shadow:0 12px 26px rgba(124,58,237,0.34); }
+.stButton > button { border-radius:12px; font-weight:600; }
+
+div[data-testid="stFileUploader"] section { border:1.5px dashed #CFC6E8; border-radius:16px; background:#FBFAFF; padding:0.5rem; }
+div[data-testid="stFileUploader"] section:hover { border-color:#A78BFA; background:#F7F4FF; }
+
+section[data-testid="stSidebar"] { background:linear-gradient(180deg,#FCFBFF 0%,#F4F1FA 100%); border-right:1px solid #EAE6F3; }
+.side-brand { padding:0.2rem 0.2rem 1rem 0.2rem; margin-bottom:0.5rem; border-bottom:1px solid #EAE6F3; }
+.side-brand .logo { font-size:1.35rem; font-weight:800; color:#1F1B2E; letter-spacing:-0.02em; }
+.side-brand .logo span { color:#7C3AED; }
+.side-brand .tag { font-size:0.72rem; color:#7A748E; margin-top:4px; font-weight:600; }
+.side-note { background:#FFFFFF; border:1px solid #EAE6F3; border-radius:14px; padding:12px 14px; font-size:0.8rem; color:#5E5873; line-height:1.6; margin-top:0.6rem; }
+.side-note strong { color:#2D2640; }
+
+.result-badge { display:inline-block; padding:10px 16px; border-radius:14px; background:linear-gradient(135deg,#F3F0FF 0%,#EEF2FF 100%); border:1px solid #DDD6FE; color:#4C1D95; font-size:1.1rem; font-weight:800; margin:0.2rem 0 0.8rem 0; }
+.muted { color:#6F6A84; font-size:0.88rem; }
+div[data-testid="stDataFrame"] { border:1px solid #EBE7F3; border-radius:14px; overflow:hidden; }
+.stAlert { border-radius:14px; }
+.small-meta { color:#7A748E; font-size:0.8rem; margin-top:0.25rem; }
+</style>
+""", unsafe_allow_html=True)
 
 
-@app.route("/set_language/<lang>")
-def set_language(lang):
-    if lang in TRANSLATIONS:
-        session["lang"] = lang
-    target = request.args.get("next", "")
-    if not target.startswith("/") or target.startswith("//"):
-        target = url_for("index")
-    return redirect(target)
+def sidebar(t: dict, lang: str, skin_bundle: dict | None, stock_bundle: dict | None):
+    with st.sidebar:
+        st.markdown('<div class="side-brand"><div class="logo">Neuro<span>Vision</span></div><div class="tag">Deep learning demo workspace</div></div>', unsafe_allow_html=True)
+        lang_name = st.radio("Language / Langue", ["English", "Francais"], index=0 if lang == "en" else 1, horizontal=True)
+        st.markdown(f"<div class='section-label' style='margin-top:1rem;'>{t['models']}</div>", unsafe_allow_html=True)
+
+        skin_ok = skin_bundle is not None
+        stock_ok = stock_bundle is not None
+        skin_name = skin_bundle["arch_label"] if skin_ok else t["missing"]
+        stock_name = "GRU (2-layer)" if stock_ok else t["missing"]
+        skin_status = f"<span style='color:#059669;font-weight:700;'>● {t['ready']}</span>" if skin_ok else f"<span style='color:#DC2626;font-weight:700;'>● {t['missing']}</span>"
+        stock_status = f"<span style='color:#059669;font-weight:700;'>● {t['ready']}</span>" if stock_ok else f"<span style='color:#DC2626;font-weight:700;'>● {t['missing']}</span>"
+        st.markdown(f"""<div class="side-note"><strong>{t['skin_tab']}</strong><br/>{skin_name}<br/>{skin_status}</div>""", unsafe_allow_html=True)
+        st.markdown(f"""<div class="side-note"><strong>{t['stock_tab']}</strong><br/>{stock_name} · MSFT · 20d<br/>{stock_status}</div>""", unsafe_allow_html=True)
+
+        st.markdown(f"<div class='section-label' style='margin-top:1.1rem;'>{t['about']}</div>", unsafe_allow_html=True)
+        with st.expander(t["skin_tab"], expanded=False):
+            st.caption(t["about_skin"])
+        with st.expander(t["stock_tab"], expanded=False):
+            st.caption(t["about_stock"])
+        st.markdown(f"<div class='side-note' style='margin-top:1rem;'><strong>Note</strong><br/>{t['note']}</div>", unsafe_allow_html=True)
+    return "en" if lang_name == "English" else "fr"
 
 
-@app.route("/api/health")
-def health():
-    return jsonify({
-        "status": "ok",
-        "skin": skin_status(),
-        "stock": {
-            "available": STOCK_MODEL_PATH.exists(),
-            "model": STOCK_MODEL_PATH.name,
-        },
-    })
+def render_hero(t: dict):
+    st.markdown(f"""
+<div class="hero">
+  <div class="eyebrow"><span class="dot"></span>{t['eyebrow']}</div>
+  <h1>Neuro<span>Vision</span></h1>
+  <div class="sub">{t['subtitle']}</div>
+  <p>{t['lead']}</p>
+  <div class="pills">
+    <span class="pill accent">PyTorch</span>
+    <span class="pill">CNN classifier</span>
+    <span class="pill">GRU forecast</span>
+    <span class="pill">Live market data</span>
+  </div>
+</div>""", unsafe_allow_html=True)
 
 
-@app.route("/api/predict", methods=["POST"])
-def predict():
-    file = request.files.get("image")
-    if file is None or file.filename == "":
-        return jsonify({"error": "No file provided."}), 400
-    if not allowed_file(file.filename):
-        return jsonify({"error": "Unsupported file type. Use PNG, JPG or WEBP."}), 400
-    try:
-        image = ImageOps.exif_transpose(Image.open(io.BytesIO(file.read()))).convert("RGB")
-    except Exception:
-        return jsonify({"error": "The file could not be read as an image."}), 400
+def render_skin_tab(t: dict, bundle: dict | None):
+    st.markdown(f"""<div class="card" style="margin-bottom:1rem;"><div class="card-title">{t['skin_header']}</div><div class="card-sub">{t['skin_sub']}</div></div>""", unsafe_allow_html=True)
+    if bundle is None:
+        st.error(t["model_missing"] + f" ({SKIN_MODEL_PATH})")
+        return
 
-    bundle = get_skin_bundle()
-    tensor = bundle["transform"](image).unsqueeze(0).to(DEVICE)
-    with torch.no_grad():
-        probabilities = torch.softmax(bundle["model"](tensor), dim=1)[0].detach().cpu().numpy()
-    index = int(np.argmax(probabilities))
-    return jsonify({
-        "class": bundle["classes"][index],
-        "confidence": round(float(probabilities[index]), 4),
-        "probabilities": {
-            name: round(float(value), 4) for name, value in zip(bundle["classes"], probabilities)
-        },
-        "model": bundle["path"],
-        "arch": bundle["arch"],
-        "arch_label": bundle.get("arch_label", format_arch_name(bundle["arch"])),
-        "val_f1": bundle["val_f1"],
-        "filename": file.filename,
-    })
+    m1, m2, m3 = st.columns(3)
+    m1.metric(t["arch"], bundle["arch_label"])
+    m2.metric(t["classes"], str(len(bundle["classes"])))
+    m3.metric("Val F1", f"{bundle['val_f1']:.3f}" if bundle.get("val_f1") is not None else "n/a")
+
+    left, right = st.columns([0.95, 1.05], gap="large")
+    with left:
+        st.markdown(f"<div class='section-label'>{t['input']}</div>", unsafe_allow_html=True)
+        up = st.file_uploader(t["upload"], type=["png", "jpg", "jpeg", "webp"], label_visibility="collapsed")
+        image = None
+        if up is not None:
+            image = ImageOps.exif_transpose(Image.open(up)).convert("RGB")
+            st.image(image, caption=up.name, use_container_width=True)
+        else:
+            st.markdown(f"""<div class="card" style="text-align:center; padding:2.2rem 1rem; border-style:dashed; background:#FBFAFF;">
+                <div style="font-size:2rem; line-height:1; margin-bottom:0.5rem; color:#A78BFA;">+</div>
+                <div style="font-weight:700; color:#3F3A50; margin-bottom:0.25rem;">{t['drop_hint']}</div>
+                <div class="muted">{t['drop_types']}</div></div>""", unsafe_allow_html=True)
+        predict = st.button(t["predict"], type="primary", use_container_width=True, disabled=(image is None))
+
+    with right:
+        st.markdown(f"<div class='section-label'>{t['result_label']}</div>", unsafe_allow_html=True)
+        if image is not None and predict:
+            label, conf, probs = predict_skin(bundle, image)
+            st.markdown(f"<div class='muted'>{t['result']}</div>", unsafe_allow_html=True)
+            st.markdown(f"<div class='result-badge'>{label}</div>", unsafe_allow_html=True)
+            st.metric(t["confidence"], f"{conf*100:.1f}%")
+            prob_df = pd.DataFrame({"Class": list(probs.keys()), "Probability": [v * 100 for v in probs.values()]})
+            prob_df = prob_df.sort_values("Probability", ascending=False).reset_index(drop=True)
+            st.markdown(f"<div class='section-label' style='margin-top:0.8rem;'>{t['probs']}</div>", unsafe_allow_html=True)
+            st.dataframe(prob_df.style.format({"Probability": "{:.2f}%"}), use_container_width=True, hide_index=True)
+            st.bar_chart(prob_df.set_index("Class")["Probability"], height=220)
+        elif image is not None:
+            st.info(t["ready_hint"])
+        else:
+            st.info(t["no_image"])
+
+    st.caption(t["disclaimer_skin"])
 
 
-@app.route("/api/forecast")
-def forecast():
-    return jsonify(forecast_payload())
+def render_stock_tab(t: dict, bundle: dict | None):
+    st.markdown(f"""<div class="card" style="margin-bottom:1rem;"><div class="card-title">{t['stock_header']}</div><div class="card-sub">{t['stock_sub']}</div></div>""", unsafe_allow_html=True)
+    if bundle is None:
+        st.error(t["model_missing"] + f" ({STOCK_MODEL_PATH})")
+        return
+
+    ctrl1, ctrl2 = st.columns([1, 3])
+    with ctrl1:
+        run = st.button(t["run_forecast"], type="primary", use_container_width=True)
+    with ctrl2:
+        st.caption("Live MSFT data when available; offline fallback when not.")
+
+    if "forecast_done" not in st.session_state:
+        st.session_state["forecast_done"] = False
+    if run or not st.session_state["forecast_done"]:
+        try:
+            with st.spinner("Running forecast..."):
+                res = forecast_stock(bundle)
+            st.session_state["forecast_res"] = res
+            st.session_state["forecast_done"] = True
+        except Exception as e:
+            st.error(f"Forecast failed: {e}")
+
+    res = st.session_state.get("forecast_res")
+    if not res:
+        return
+
+    if res["warning"] == "offline":
+        st.warning(t["warn_offline"])
+    elif res["warning"] == "flat":
+        st.warning(t["warn_flat"])
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric(t["last_close"], f"${res['last_price']:.2f}")
+    delta_next = res["next_price"] - res["last_price"]
+    c2.metric(t["next_day"], f"${res['next_price']:.2f}", delta=f"{delta_next:+.2f}")
+    change = (res["horizon_price"] / res["last_price"] - 1) * 100
+    c3.metric(t["horizon"], f"{change:+.2f}%", delta=f"${res['horizon_price']-res['last_price']:+.2f}")
+    rmse = res.get("rmse")
+    base = res.get("baseline_rmse")
+    rmse_txt = "n/a" if rmse is None else f"{rmse:.2f}" + ("" if base is None else f" / {base:.2f}")
+    c4.metric(t["rmse"], rmse_txt)
+
+    st.caption(f"{t['source']}: {res['source']}  ·  Data: {res['data_source']}  ·  Ticker: {STOCK_TICKER}")
+    st.markdown(f"<div class='section-label' style='margin-top:0.6rem;'>{t['chart']}</div>", unsafe_allow_html=True)
+    chart_df = pd.concat([
+        res["history"].rename(columns={"Close": "Price"}).assign(Type="Actual"),
+        res["forecast"].rename(columns={"Predicted_Close": "Price"}).assign(Type="Forecast"),
+    ], ignore_index=True)
+    chart_df["Date"] = pd.to_datetime(chart_df["Date"])
+    st.line_chart(chart_df, x="Date", y="Price", color="Type", height=380)
+
+    st.markdown(f"<div class='section-label' style='margin-top:0.6rem;'>{t['table']}</div>", unsafe_allow_html=True)
+    out = res["forecast"].copy()
+    out["Date"] = pd.to_datetime(out["Date"]).dt.strftime("%Y-%m-%d")
+    out["Predicted_Close"] = out["Predicted_Close"].map(lambda v: round(float(v), 2))
+    out = out.rename(columns={"Predicted_Close": "Predicted close (USD)"})
+    st.dataframe(out, use_container_width=True, hide_index=True)
+    st.caption(t["disclaimer_stock"])
 
 
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=os.environ.get("FLASK_DEBUG") == "1")
+def main():
+    st.set_page_config(page_title="NeuroVision", page_icon="NV", layout="wide", initial_sidebar_state="expanded")
+    inject_css()
+
+    skin_bundle = load_skin_bundle()
+    stock_bundle = load_stock_bundle()
+
+    default_lang = st.session_state.get("lang", "en")
+    t_default = TEXT[default_lang]
+    chosen = sidebar(t_default, default_lang, skin_bundle, stock_bundle)
+    if chosen != default_lang:
+        st.session_state["lang"] = chosen
+        st.rerun()
+    lang = st.session_state.get("lang", "en")
+    t = TEXT[lang]
+
+    render_hero(t)
+
+    tab_skin, tab_stock = st.tabs([f"  {t['skin_tab']}  ", f"  {t['stock_tab']}  "])
+    with tab_skin:
+        render_skin_tab(t, skin_bundle)
+    with tab_stock:
+        render_stock_tab(t, stock_bundle)
+
+
+main()
