@@ -19,9 +19,9 @@ NeuroVision-SN is a bilingual (English/French) deep-learning demo built with **S
 
 ```text
 NeuroVision-SN/
-|-- .streamlit/
-|   |-- config.toml            # Streamlit theme
 |-- backend/
+|   |-- .streamlit/
+|   |   |-- config.toml        # Streamlit theme
 |   |-- app.py                 # Streamlit app, model loading, inference, forecast
 |   |-- requirements.txt       # Python dependencies
 |-- models/
@@ -31,8 +31,6 @@ NeuroVision-SN/
 |   |-- Microsoft_GRU_Timeseries_fixed.ipynb
 |   |-- clean_fixed.ipynb
 |-- Dockerfile
-|-- streamlit_app.py           # Root Streamlit entrypoint
-|-- requirements.txt           # Root deps (for Streamlit Cloud)
 ```
 
 ## Models
@@ -58,11 +56,11 @@ NeuroVision-SN/
 cd "D:\Masters stuff\deep learning\NeuroVision-SN"
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r backend/requirements.txt
 streamlit run backend/app.py
 ```
 
-Open the local URL shown by Streamlit (usually <http://localhost:8501>). You can also run `streamlit run streamlit_app.py`.
+Open the local URL shown by Streamlit (usually <http://localhost:8501>).
 
 Environment overrides:
 
@@ -83,7 +81,7 @@ Open <http://localhost:8501>.
 
 1. Push this repo to GitHub (public repo is easiest for free Community Cloud).
 2. In Streamlit Community Cloud, create a new app from the repo.
-3. Set **Main file path** to `backend/app.py` (or `streamlit_app.py`).
+3. Set **Main file path** to `backend/app.py`.
 4. Deploy.
 
 Notes:

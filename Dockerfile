@@ -15,7 +15,6 @@ RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/wh
 
 COPY backend /app/backend
 COPY models /app/models
-COPY streamlit_app.py /app/streamlit_app.py
 
 ENV PORT=8501
 EXPOSE 8501
