@@ -2,15 +2,25 @@
 
 NeuroVision-SN is a bilingual (English/French) deep-learning demo built with **Streamlit** and **PyTorch**. It brings two models into one clean interface:
 
-- **Skin disease classifier** (CNN) - upload a skin image and get a predicted class plus class probabilities.
-- **Microsoft stock forecast** (GRU) - 20-business-day MSFT close-price forecast using a 60-day lookback and live `yfinance` data (with offline fallback bundled in the model).
+- **Skin Analysis (CNN)** - upload a skin image and get a predicted class, confidence score, and per-class probabilities.
+- **Market Forecast (GRU)** - 20-business-day MSFT close-price forecast using a 60-day lookback and live `yfinance` data (with offline fallback bundled in the model).
 
 > Educational demo only. The skin classifier is not a medical device, and the stock forecast is not financial advice.
+
+## Features
+
+- Polished Streamlit UI (hero header, sidebar model status, segmented tabs, styled metrics/cards)
+- Skin prediction panel with image preview, confidence bar, and class-probability breakdown
+- Stock forecast panel with key metrics, actual-vs-forecast chart, and forecast table
+- English/French language toggle
+- Live MSFT data via `yfinance` with offline fallback (`models/gru_stock_model.pt` embedded data or `STOCK_FALLBACK_CSV`)
 
 ## Project Layout
 
 ```text
 NeuroVision-SN/
+|-- .streamlit/
+|   |-- config.toml            # Streamlit theme
 |-- backend/
 |   |-- app.py                 # Streamlit app, model loading, inference, forecast
 |   |-- requirements.txt       # Python dependencies

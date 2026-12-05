@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import altair as alt
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -68,9 +69,9 @@ TEXT = {
         "skin_kicker": "Computer vision",
         "stock_kicker": "Time-series forecasting",
         "how_it_works": "How to use",
-        "skin_step1": "1. Upload a skin photo",
-        "skin_step2": "2. Run the CNN analysis",
-        "skin_step3": "3. Review probabilities",
+        "skin_step1": "Upload a skin photo",
+        "skin_step2": "Run the CNN analysis",
+        "skin_step3": "Review probabilities",
         "model_info": "Model info",
         "preview": "Preview",
         "no_preview": "No image selected yet",
@@ -83,6 +84,15 @@ TEXT = {
         "ticker": "Ticker",
         "window": "Lookback",
         "horizon_label": "Horizon",
+        "conf_high": "High confidence",
+        "conf_mid": "Moderate confidence",
+        "conf_low": "Low confidence",
+        "image_ready_title": "Image ready",
+        "image_ready_body": "Click Analyze image to get class probabilities for {n} conditions.",
+        "tip": "Tip: use a close, well-lit image of the affected skin area.",
+        "running": "Running forecast...",
+        "failed": "Forecast failed",
+        "data": "Data",
     },
     "fr": {
         "eyebrow": "Intelligence sante & marche par IA",
@@ -131,9 +141,9 @@ TEXT = {
         "skin_kicker": "Vision par ordinateur",
         "stock_kicker": "Prevision de series temporelles",
         "how_it_works": "Comment utiliser",
-        "skin_step1": "1. Deposez une photo",
-        "skin_step2": "2. Lancez l'analyse CNN",
-        "skin_step3": "3. Consultez les probabilites",
+        "skin_step1": "Deposez une photo",
+        "skin_step2": "Lancez l'analyse CNN",
+        "skin_step3": "Consultez les probabilites",
         "model_info": "Infos modele",
         "preview": "Apercu",
         "no_preview": "Aucune image selectionnee",
@@ -146,10 +156,22 @@ TEXT = {
         "ticker": "Ticker",
         "window": "Fenetre",
         "horizon_label": "Horizon",
+        "conf_high": "Confiance elevee",
+        "conf_mid": "Confiance moderee",
+        "conf_low": "Confiance faible",
+        "image_ready_title": "Image prete",
+        "image_ready_body": "Cliquez sur Analyser l'image pour obtenir les probabilites de {n} conditions.",
+        "tip": "Astuce : utilisez une image proche et bien eclairee de la zone touchee.",
+        "running": "Prevision en cours...",
+        "failed": "Echec de la prevision",
+        "data": "Donnees",
     },
 }
 
 
+# ----------------------------------------------------------------------------
+# Models
+# ----------------------------------------------------------------------------
 class SkinScratchCNN(nn.Module):
     def __init__(self, dropout: float = 0.3, num_classes: int = 4):
         super().__init__()
@@ -417,84 +439,234 @@ def forecast_stock(bundle):
         "source": source, "data_source": data_source, "warning": warning,
     }
 
+
+# ----------------------------------------------------------------------------
+# UI
+# ----------------------------------------------------------------------------
 def inject_css():
     st.markdown("""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --ink: #1F1B2E;
+  --ink-2: #4B4563;
+  --muted: #6F6A84;
+  --line: #E8E3F3;
+  --line-2: #DDD6EE;
+  --brand: #7C3AED;
+  --brand-d: #6D28D9;
+  --brand-dd: #4C1D95;
+  --brand-l: #F3F0FF;
+  --ok: #059669;
+  --warn: #D97706;
+  --bad: #DC2626;
+}
+
 html, body, [class*="css"] { font-family: 'Manrope', sans-serif; }
-.stApp { background: radial-gradient(900px 500px at 8% -10%, rgba(124,58,237,0.16), transparent 60%), radial-gradient(700px 420px at 92% 0%, rgba(99,102,241,0.10), transparent 55%), linear-gradient(180deg, #F8F7FC 0%, #F3F1F9 100%); }
+.stApp {
+  background:
+    radial-gradient(900px 500px at 8% -10%, rgba(124,58,237,0.15), transparent 60%),
+    radial-gradient(700px 420px at 92% 0%, rgba(99,102,241,0.10), transparent 55%),
+    linear-gradient(180deg, #F8F7FC 0%, #F3F1F9 100%);
+}
 .block-container { padding-top: 1.2rem; padding-bottom: 2.5rem; max-width: 1280px; }
 #MainMenu, footer { visibility: hidden; }
 header[data-testid="stHeader"] { background: transparent; }
-.hero { position: relative; padding: 2.2rem 2.4rem; border-radius: 28px; border: 1px solid rgba(124,58,237,0.13); background: linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(249,246,255,0.97) 55%, rgba(244,246,255,0.95) 100%); box-shadow: 0 18px 55px rgba(79,42,160,0.09), 0 2px 6px rgba(0,0,0,0.02); margin-bottom: 1.1rem; overflow: hidden; }
-.hero:before { content:""; position:absolute; top:-120px; right:-60px; width:340px; height:340px; background: radial-gradient(circle at 35% 35%, #D8CCFF 0%, #8B5CF6 38%, transparent 72%); opacity:0.32; filter: blur(8px); pointer-events:none; }
-.hero .eyebrow { display:inline-flex; align-items:center; gap:8px; font-size:0.72rem; font-weight:800; letter-spacing:0.16em; text-transform:uppercase; color:#7C3AED; margin-bottom:0.65rem; position:relative; }
-.hero .eyebrow .dot { width:7px; height:7px; background:#7C3AED; border-radius:50%; box-shadow:0 0 0 4px rgba(124,58,237,0.12); display:inline-block; }
-.hero h1 { margin:0 0 0.35rem 0; font-size:2.7rem; line-height:1.05; letter-spacing:-0.04em; color:#1F1B2E; font-weight:800; position:relative; }
-.hero h1 span { color:#7C3AED; }
-.hero .sub { font-size:1.02rem; color:#4B4563; font-weight:600; margin-bottom:0.55rem; position:relative; }
-.hero p { margin:0; color:#6B6680; font-size:0.98rem; line-height:1.75; max-width:760px; position:relative; }
-.pills { margin-top:1rem; display:flex; gap:10px; flex-wrap:wrap; position:relative; }
-.pill { padding:7px 14px; border-radius:999px; font-size:0.73rem; font-weight:700; background:#FFFFFF; border:1px solid #E6E1F5; color:#5B4B8A; box-shadow:0 1px 2px rgba(0,0,0,0.03); }
-.pill.accent { background:#F3F0FF; color:#6D28D9; border-color:#DDD6FE; }
-.stTabs [data-baseweb="tab-list"] { gap: 6px; background: #EFEBF7; padding: 5px; border-radius: 16px; border: 1px solid #E5DFF1; box-shadow: none; width: 100%; }
-.stTabs [data-baseweb="tab"] { flex: 1; height: 50px; border-radius: 12px; padding: 0 20px; font-weight: 700; color:#6B6580; font-size:0.94rem; justify-content: center; background: transparent; }
-.stTabs [data-baseweb="tab"]:hover { background: rgba(255,255,255,0.6); color:#4C1D95; }
-.stTabs [aria-selected="true"] { background: #FFFFFF !important; color:#6D28D9 !important; box-shadow: 0 2px 10px rgba(31,27,46,0.08) !important; border: 1px solid #E8E1F5 !important; }
-.stTabs [aria-selected="true"] p, .stTabs [aria-selected="true"] div, .stTabs [aria-selected="true"] span { color:#6D28D9 !important; font-weight:800 !important; }
-.stTabs [data-baseweb="tab"] p { margin:0; font-size:0.94rem; font-weight:700; }
-.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display:none; }
-div[data-baseweb="tab-panel"] { padding-top: 1rem; }
-.panel { background:#FFFFFF; border:1px solid #EAE7F2; border-radius:24px; padding:1.35rem 1.5rem; box-shadow:0 10px 30px rgba(31,27,46,0.05); margin-bottom:0.2rem; }
-.panel-kicker { font-size:0.7rem; font-weight:800; letter-spacing:0.14em; text-transform:uppercase; color:#7C3AED; margin-bottom:0.35rem; }
-.panel-title { font-size:1.35rem; font-weight:800; color:#1F1B2E; margin:0 0 0.3rem 0; letter-spacing:-0.02em; }
-.panel-sub { font-size:0.92rem; color:#6F6A84; margin:0; line-height:1.7; max-width:820px; }
-.section-label { font-size:0.7rem; font-weight:800; letter-spacing:0.13em; text-transform:uppercase; color:#7C6F9A; margin:0.1rem 0 0.7rem 0; }
-.upload-empty { border:1.5px dashed #D5CCEA; background:linear-gradient(180deg,#FCFAFF 0%,#F7F4FF 100%); border-radius:20px; padding:2.4rem 1.2rem; text-align:center; min-height:280px; display:flex; flex-direction:column; align-items:center; justify-content:center; }
-.upload-empty .icon { width:60px; height:60px; border-radius:18px; background:#F1ECFF; color:#7C3AED; display:flex; align-items:center; justify-content:center; font-size:1.7rem; font-weight:700; margin-bottom:0.9rem; border:1px solid #E4DAFF; }
+
+/* ---------- Hero ---------- */
+.hero { position: relative; padding: 2.1rem 2.4rem; border-radius: 28px; border: 1px solid rgba(124,58,237,0.13);
+  background: linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(249,246,255,0.97) 55%, rgba(244,246,255,0.95) 100%);
+  box-shadow: 0 18px 55px rgba(79,42,160,0.09), 0 2px 6px rgba(0,0,0,0.02); margin-bottom: 1.1rem; overflow: hidden; }
+.hero:before { content:""; position:absolute; top:-120px; right:-60px; width:340px; height:340px;
+  background: radial-gradient(circle at 35% 35%, #D8CCFF 0%, #8B5CF6 38%, transparent 72%); opacity:0.30; filter: blur(8px); pointer-events:none; }
+.hero .eyebrow { display:inline-flex; align-items:center; gap:8px; font-size:0.74rem; font-weight:800; letter-spacing:0.12em;
+  text-transform:uppercase; color: var(--brand); margin-bottom:0.65rem; position:relative; }
+.hero .eyebrow .dot { width:7px; height:7px; background: var(--brand); border-radius:50%; box-shadow:0 0 0 4px rgba(124,58,237,0.14); display:inline-block; }
+.hero h1 { margin:0 0 0.35rem 0; font-size:2.7rem; line-height:1.05; letter-spacing:-0.04em; color: var(--ink); font-weight:800; position:relative; }
+.hero h1 span { color: var(--brand); }
+.hero .sub { font-size:1.04rem; color: var(--ink-2); font-weight:600; margin-bottom:0.55rem; position:relative; }
+.hero p { margin:0; color: var(--muted); font-size:0.98rem; line-height:1.75; max-width:760px; position:relative; }
+.pills { margin-top:1.1rem; display:flex; gap:10px; flex-wrap:wrap; position:relative; }
+.pill { padding:7px 14px; border-radius:999px; font-size:0.74rem; font-weight:700; background:#fff; border:1px solid #E6E1F5; color:#5B4B8A; box-shadow:0 1px 2px rgba(0,0,0,0.03); }
+.pill.accent { background: var(--brand-l); color: var(--brand-d); border-color:#DDD6FE; }
+
+/* ---------- Tabs ---------- */
+.stTabs { margin-top: 0.4rem; }
+.stTabs [data-baseweb="tab-list"],
+.stTabs [role="tablist"] {
+  display: flex !important;
+  gap: 10px !important;
+  column-gap: 10px !important;
+  padding: 10px !important;
+  margin: 0 0 1.5rem 0 !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  background: #EFEBF7 !important;
+  border: 1px solid #E2DBF1 !important;
+  border-radius: 20px !important;
+  box-shadow: none !important;
+}
+.stTabs button[role="tab"],
+.stTabs [data-baseweb="tab"] {
+  flex: 1 1 0 !important;
+  box-sizing: border-box !important;
+  min-height: 56px !important;
+  height: 56px !important;
+  padding-left: 36px !important;
+  padding-right: 36px !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  margin: 0 !important;
+  border-radius: 14px !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  color: #6B6580 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: background .18s ease, color .18s ease, box-shadow .18s ease;
+}
+/* inner text wrapper: guarantees horizontal breathing room even if the button padding is overridden */
+.stTabs button[role="tab"] > div,
+.stTabs button[role="tab"] [data-testid="stMarkdownContainer"] {
+  padding-left: 12px !important;
+  padding-right: 12px !important;
+  margin: 0 !important;
+}
+.stTabs button[role="tab"] p {
+  margin: 0 !important;
+  font-size: 1rem !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+}
+.stTabs button[role="tab"]:hover:not([aria-selected="true"]) { background: rgba(255,255,255,0.85) !important; color: var(--brand-dd) !important; }
+.stTabs button[role="tab"][aria-selected="true"] {
+  background: #FFFFFF !important;
+  border: 1px solid #DCD0F7 !important;
+  box-shadow: 0 4px 14px rgba(109,40,217,0.14) !important;
+}
+.stTabs button[role="tab"][aria-selected="true"],
+.stTabs button[role="tab"][aria-selected="true"] p,
+.stTabs button[role="tab"][aria-selected="true"] div,
+.stTabs button[role="tab"][aria-selected="true"] span { color: var(--brand-d) !important; font-weight: 800 !important; }
+.stTabs button[role="tab"]:focus-visible { outline: 3px solid #C4B5FD; outline-offset: 2px; }
+.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display: none !important; }
+div[data-baseweb="tab-panel"], div[role="tabpanel"] { padding: 0.5rem 0.25rem 0 0.25rem !important; }
+
+/* ---------- Panels ---------- */
+.panel { background:#fff; border:1px solid #EAE7F2; border-radius:24px; padding:1.35rem 1.5rem; box-shadow:0 10px 30px rgba(31,27,46,0.05); margin-bottom:0.9rem; }
+.panel-kicker { font-size:0.72rem; font-weight:800; letter-spacing:0.1em; text-transform:uppercase; color: var(--brand); margin-bottom:0.35rem; }
+.panel-title { font-size:1.4rem; font-weight:800; color: var(--ink); margin:0 0 0.3rem 0; letter-spacing:-0.02em; }
+.panel-sub { font-size:0.93rem; color: var(--muted); margin:0; line-height:1.7; max-width:820px; }
+.section-label { font-size:0.72rem; font-weight:800; letter-spacing:0.1em; text-transform:uppercase; color:#7C6F9A; margin:0.1rem 0 0.7rem 0; }
+
+/* ---------- Stepper ---------- */
+.steps { display:grid; grid-template-columns: repeat(3, minmax(0,1fr)); grid-auto-rows: 1fr; gap:10px; margin: 0.2rem 0 1rem 0; }
+.step { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:14px; background:#fff; border:1px solid var(--line);
+  color:#7A748E; font-size:0.84rem; font-weight:700; transition: all .2s ease; }
+.step .n { width:26px; height:26px; flex:0 0 26px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  background:#F1EEF8; color:#7A748E; font-size:0.78rem; font-weight:800; }
+.step.active { border-color:#C9B8FA; background: var(--brand-l); color: var(--brand-dd); }
+.step.active .n { background: var(--brand); color:#fff; }
+.step.done { color: var(--ok); border-color:#BFE8D6; background:#F3FBF7; }
+.step.done .n { background: var(--ok); color:#fff; }
+
+/* ---------- Upload / result ---------- */
+.upload-empty { border:1.5px dashed #D5CCEA; background:linear-gradient(180deg,#FCFAFF 0%,#F7F4FF 100%); border-radius:20px; padding:2.4rem 1.2rem;
+  text-align:center; min-height:320px; display:flex; flex-direction:column; align-items:center; justify-content:center; box-sizing:border-box; }
+.upload-empty .icon { width:60px; height:60px; border-radius:18px; background:#F1ECFF; color: var(--brand); display:flex; align-items:center; justify-content:center;
+  font-size:1.7rem; font-weight:700; margin-bottom:0.9rem; border:1px solid #E4DAFF; }
 .upload-empty .t1 { font-weight:800; color:#2E2842; font-size:1.02rem; margin-bottom:0.3rem; }
 .upload-empty .t2 { color:#7A748E; font-size:0.86rem; line-height:1.6; max-width:320px; }
-.result-wrap { background:linear-gradient(180deg,#FCFAFF 0%,#F7F5FC 100%); border:1px solid #EAE6F3; border-radius:20px; padding:1.25rem 1.25rem; min-height:280px; }
-.result-top { font-size:0.72rem; font-weight:800; letter-spacing:0.12em; text-transform:uppercase; color:#7C6F9A; margin-bottom:0.55rem; }
-.result-name { font-size:2rem; font-weight:800; color:#1F1B2E; letter-spacing:-0.02em; margin:0 0 0.2rem 0; line-height:1.12; }
-.result-sub { color:#6F6A84; font-size:0.9rem; margin-bottom:0.9rem; }
-.conf-row { display:flex; align-items:center; gap:14px; margin:0.7rem 0 1rem 0; }
+.result-wrap { background:linear-gradient(180deg,#FCFAFF 0%,#F7F5FC 100%); border:1px solid #EAE6F3; border-radius:20px; padding:1.3rem 1.3rem; min-height:320px; box-sizing:border-box; }
+.result-center { display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; }
+.result-icon { width:60px; height:60px; border-radius:18px; display:flex; align-items:center; justify-content:center; font-size:1.3rem; font-weight:800; margin-bottom:0.9rem; }
+.result-icon.go { background:#F1ECFF; color: var(--brand); border:1px solid #E4DAFF; }
+.result-icon.wait { background:#F6F4FA; color:#8B87A0; border:1px solid #ECE8F3; }
+.result-top { font-size:0.72rem; font-weight:800; letter-spacing:0.1em; text-transform:uppercase; color:#7C6F9A; margin-bottom:0.55rem; }
+.result-name { font-size:2rem; font-weight:800; color: var(--ink); letter-spacing:-0.02em; margin:0 0 0.2rem 0; line-height:1.12; }
+.result-sub { color: var(--muted); font-size:0.9rem; margin-bottom:0.2rem; }
+.badge { display:inline-block; padding:4px 11px; border-radius:999px; font-size:0.74rem; font-weight:800; margin: 0.2rem 0 0.3rem 0; }
+.badge.high { background:#E6F7EF; color: var(--ok); }
+.badge.mid  { background:#FEF3E2; color: var(--warn); }
+.badge.low  { background:#FDE8E8; color: var(--bad); }
+.conf-row { display:flex; align-items:center; gap:14px; margin:0.5rem 0 1rem 0; }
 .conf-track { flex:1; height:12px; background:#EAE5F6; border-radius:999px; overflow:hidden; }
 .conf-fill { height:100%; border-radius:999px; background:linear-gradient(90deg,#8B5CF6 0%,#6D28D9 100%); box-shadow:0 4px 10px rgba(124,58,237,0.28); }
-.conf-val { font-size:1.35rem; font-weight:800; color:#4C1D95; min-width:72px; text-align:right; }
+.conf-val { font-size:1.35rem; font-weight:800; color: var(--brand-dd); min-width:72px; text-align:right; }
 .prob-row { margin-bottom:0.72rem; }
 .prob-head { display:flex; justify-content:space-between; gap:10px; font-size:0.84rem; margin-bottom:0.28rem; }
 .prob-name { color:#3F3A50; font-weight:700; }
-.prob-pct { color:#6F6A84; font-weight:700; }
+.prob-pct { color: var(--muted); font-weight:700; }
 .prob-track { height:9px; background:#ECE8F5; border-radius:999px; overflow:hidden; }
 .prob-fill { height:100%; border-radius:999px; background:linear-gradient(90deg,#C4B5FD 0%,#8B5CF6 100%); }
 .prob-row.top .prob-name { color:#5B21B6; }
 .prob-row.top .prob-fill { background:linear-gradient(90deg,#8B5CF6 0%,#6D28D9 100%); }
-.stat-grid { display:grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap:12px; margin: 0.2rem 0 1rem 0; }
-.stat { background:#FCFAFF; border:1px solid #EBE7F3; border-radius:16px; padding:12px 14px; }
-.stat .k { font-size:0.68rem; font-weight:800; letter-spacing:0.1em; text-transform:uppercase; color:#7A748E; margin-bottom:4px; }
-.stat .v { font-size:0.98rem; font-weight:800; color:#1F1B2E; line-height:1.35; word-break:break-word; }
-div[data-testid="stMetric"] { background:linear-gradient(180deg,#FFFFFF 0%,#FCFAFF 100%); border:1px solid #E8E3F5; border-radius:18px; padding:16px 18px; box-shadow:0 4px 14px rgba(31,27,46,0.04); }
-div[data-testid="stMetric"] label { color:#6F6A84 !important; font-weight:700 !important; font-size:0.76rem !important; }
-div[data-testid="stMetric"] [data-testid="stMetricValue"] { color:#1F1B2E; font-weight:800; font-size:1.6rem; }
+
+/* ---------- Stats / metrics: equal heights ---------- */
+div[data-testid="stHorizontalBlock"] { align-items: stretch !important; }
+div[data-testid="stColumn"] > div, div[data-testid="column"] > div { height: 100%; }
+.stat-grid { display:grid; grid-template-columns: repeat(3, minmax(0,1fr)); grid-auto-rows: 1fr; gap:12px; margin: 0.2rem 0 1rem 0; }
+.stat { background:#fff; border:1px solid #EBE7F3; border-radius:16px; padding:14px 18px; min-height:84px; display:flex; flex-direction:column; justify-content:center; box-sizing:border-box; }
+.stat .k { font-size:0.7rem; font-weight:800; letter-spacing:0.08em; text-transform:uppercase; color:#7A748E; margin-bottom:4px; }
+.stat .v { font-size:0.98rem; font-weight:800; color: var(--ink); line-height:1.35; word-break:break-word; }
+div[data-testid="stMetric"] { background:linear-gradient(180deg,#FFFFFF 0%,#FCFAFF 100%); border:1px solid #E8E3F5; border-radius:18px; padding:18px 20px; box-shadow:0 4px 14px rgba(31,27,46,0.04); height:128px; min-height:128px; box-sizing:border-box; display:flex; flex-direction:column; justify-content:center; overflow:hidden; }
+div[data-testid="stMetric"] label { color: var(--muted) !important; font-weight:700 !important; font-size:0.78rem !important; }
+div[data-testid="stMetric"] [data-testid="stMetricValue"] { color: var(--ink); font-weight:800; font-size:1.6rem; }
 div[data-testid="stMetric"] [data-testid="stMetricDelta"] { font-weight:700; }
-.stButton > button[kind="primary"] { background:linear-gradient(135deg,#7C3AED 0%,#6D28D9 100%); color:#fff; border:0; border-radius:14px; padding:0.8rem 1.2rem; font-weight:800; font-size:0.95rem; box-shadow:0 10px 22px rgba(124,58,237,0.28); min-height:50px; }
+
+/* ---------- Forecast table ---------- */
+.fc-wrap { max-height: 420px; overflow-y: auto; border: 1px solid #E8E3F5; border-radius: 16px; background: #fff; }
+.fc-table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.fc-table thead th { position: sticky; top: 0; background: #F3F0FF; color: #4C1D95; font-weight: 800; font-size: 0.78rem;
+  text-align: left; padding: 12px 14px; border-bottom: 1px solid #E2DBF1; }
+.fc-table td { padding: 11px 14px; border-bottom: 1px solid #F0ECF8; color: #1F1B2E; }
+.fc-table tbody tr:nth-child(even) { background: #FBFAFF; }
+.fc-table td.d { font-weight: 600; color: #4B4563; }
+.fc-table td.p { font-weight: 800; font-variant-numeric: tabular-nums; }
+.fc-table td.c { font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; }
+.fc-table th:last-child { text-align: right; }
+.fc-table td.up { color: #059669; }
+.fc-table td.down { color: #DC2626; }
+
+/* ---------- Buttons / inputs ---------- */
+.stButton > button[kind="primary"] { background:linear-gradient(135deg,#7C3AED 0%,#6D28D9 100%); color:#fff; border:0; border-radius:14px; padding:0.8rem 1.2rem;
+  font-weight:800; font-size:0.95rem; box-shadow:0 10px 22px rgba(124,58,237,0.28); min-height:50px; transition: transform .15s ease, box-shadow .15s ease; }
 .stButton > button[kind="primary"]:hover { transform:translateY(-1px); box-shadow:0 14px 28px rgba(124,58,237,0.34); }
-.stButton > button[kind="primary"]:disabled { opacity:0.55; box-shadow:none; transform:none; }
+.stButton > button[kind="primary"]:disabled { opacity:0.5; box-shadow:none; transform:none; }
 .stButton > button { border-radius:12px; font-weight:700; }
 div[data-testid="stFileUploader"] section { border:1.5px dashed #D2C8EA; border-radius:18px; background:#FBFAFF; padding:0.8rem; min-height:110px; }
 div[data-testid="stFileUploader"] section:hover { border-color:#A78BFA; background:#F7F4FF; }
+div[data-testid="stDataFrame"] { border:1px solid #EBE7F3; border-radius:14px; overflow:hidden; }
+div[data-testid="stImage"] img { border-radius:18px; border:1px solid #EBE7F3; }
+.stAlert { border-radius:14px; }
+.muted { color: var(--muted); font-size:0.86rem; line-height:1.6; }
+
+/* ---------- Sidebar ---------- */
 section[data-testid="stSidebar"] { background:linear-gradient(180deg,#FCFBFF 0%,#F5F2FA 100%); border-right:1px solid #EAE6F3; }
 .side-brand { padding:0.2rem 0.1rem 1rem 0.1rem; margin-bottom:0.4rem; border-bottom:1px solid #EAE6F3; }
-.side-brand .logo { font-size:1.4rem; font-weight:800; color:#1F1B2E; letter-spacing:-0.02em; }
-.side-brand .logo span { color:#7C3AED; }
-.side-brand .tag { font-size:0.72rem; color:#7A748E; margin-top:4px; font-weight:600; }
-.side-note { background:#FFFFFF; border:1px solid #EAE6F3; border-radius:14px; padding:12px 14px; font-size:0.8rem; color:#5E5873; line-height:1.6; margin-top:0.6rem; }
+.side-brand .logo { font-size:1.4rem; font-weight:800; color: var(--ink); letter-spacing:-0.02em; }
+.side-brand .logo span { color: var(--brand); }
+.side-brand .tag { font-size:0.74rem; color:#7A748E; margin-top:4px; font-weight:600; }
+.side-note { background:#fff; border:1px solid #EAE6F3; border-radius:14px; padding:12px 14px; font-size:0.82rem; color:#5E5873; line-height:1.6; margin-top:0.6rem; }
 .side-note strong { color:#2D2640; }
-div[data-testid="stDataFrame"] { border:1px solid #EBE7F3; border-radius:14px; overflow:hidden; }
-.stAlert { border-radius:14px; }
-.muted { color:#6F6A84; font-size:0.86rem; line-height:1.6; }
-div[data-testid="stImage"] img { border-radius:18px; border:1px solid #EBE7F3; }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 760px) {
+  .hero { padding: 1.4rem 1.3rem; border-radius: 22px; }
+  .hero h1 { font-size: 2.1rem; }
+  .stat-grid, .steps { grid-template-columns: 1fr; }
+  .stTabs [role="tablist"] { padding: 6px !important; gap: 6px !important; border-radius: 16px !important; }
+  .stTabs button[role="tab"] { height: 48px !important; min-height: 48px !important; padding-left: 16px !important; padding-right: 16px !important; }
+  .stTabs button[role="tab"] p { font-size: 0.9rem !important; }
+  div[data-testid="stMetric"] { height: auto; min-height: 110px; }
+  .result-name { font-size: 1.6rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stTabs [data-baseweb="tab"], .step, .stButton > button[kind="primary"] { transition: none; }
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -509,10 +681,10 @@ def sidebar(t: dict, lang: str, skin_bundle: dict | None, stock_bundle: dict | N
         stock_ok = stock_bundle is not None
         skin_name = skin_bundle["arch_label"] if skin_ok else t["missing"]
         stock_name = "GRU (2-layer)" if stock_ok else t["missing"]
-        skin_status = f"<span style='color:#059669;font-weight:700;'>● {t['ready']}</span>" if skin_ok else f"<span style='color:#DC2626;font-weight:700;'>● {t['missing']}</span>"
-        stock_status = f"<span style='color:#059669;font-weight:700;'>● {t['ready']}</span>" if stock_ok else f"<span style='color:#DC2626;font-weight:700;'>● {t['missing']}</span>"
-        st.markdown(f"""<div class="side-note"><strong>{t['skin_tab']}</strong><br/>{skin_name}<br/>{skin_status}</div>""", unsafe_allow_html=True)
-        st.markdown(f"""<div class="side-note"><strong>{t['stock_tab']}</strong><br/>{stock_name} · MSFT · 20d<br/>{stock_status}</div>""", unsafe_allow_html=True)
+        ok_html = f"<span style='color:#059669;font-weight:700;'>● {t['ready']}</span>"
+        bad_html = f"<span style='color:#DC2626;font-weight:700;'>● {t['missing']}</span>"
+        st.markdown(f"""<div class="side-note"><strong>{t['skin_tab']}</strong><br/>{skin_name}<br/>{ok_html if skin_ok else bad_html}</div>""", unsafe_allow_html=True)
+        st.markdown(f"""<div class="side-note"><strong>{t['stock_tab']}</strong><br/>{stock_name} · MSFT · 20d<br/>{ok_html if stock_ok else bad_html}</div>""", unsafe_allow_html=True)
 
         st.markdown(f"<div class='section-label' style='margin-top:1.1rem;'>{t['about']}</div>", unsafe_allow_html=True)
         with st.expander(t["skin_tab"], expanded=False):
@@ -547,10 +719,32 @@ def prob_bars_html(probs: dict, top_label: str):
         rows.append(
             f"""<div class="prob-row {top}">
   <div class="prob-head"><span class="prob-name">{name}</span><span class="prob-pct">{pct:.1f}%</span></div>
-  <div class="prob-track"><div class="prob-fill" style="width:{max(pct,1.5):.2f}%"></div></div>
+  <div class="prob-track"><div class="prob-fill" style="width:{max(pct, 1.5):.2f}%"></div></div>
 </div>"""
         )
     return "\n".join(rows)
+
+
+def stepper_html(t: dict, has_image: bool, has_result: bool) -> str:
+    states = ["done" if has_image else "active", "", ""]
+    if has_image:
+        states[1] = "done" if has_result else "active"
+    if has_result:
+        states[2] = "active"
+    labels = [t["skin_step1"], t["skin_step2"], t["skin_step3"]]
+    items = []
+    for i, (label, state) in enumerate(zip(labels, states), start=1):
+        mark = "✓" if state == "done" else str(i)
+        items.append(f'<div class="step {state}"><span class="n">{mark}</span>{label}</div>')
+    return f'<div class="steps">{"".join(items)}</div>'
+
+
+def confidence_badge(t: dict, conf: float) -> str:
+    if conf >= 0.8:
+        return f'<span class="badge high">{t["conf_high"]}</span>'
+    if conf >= 0.5:
+        return f'<span class="badge mid">{t["conf_mid"]}</span>'
+    return f'<span class="badge low">{t["conf_low"]}</span>'
 
 
 def render_skin_tab(t: dict, bundle: dict | None):
@@ -567,14 +761,17 @@ def render_skin_tab(t: dict, bundle: dict | None):
         st.error(t["model_missing"] + f" ({SKIN_MODEL_PATH})")
         return
 
+    val_f1 = f"{bundle['val_f1']:.3f}" if bundle.get("val_f1") is not None else "n/a"
     st.markdown(
         f"""<div class="stat-grid">
   <div class="stat"><div class="k">{t['arch']}</div><div class="v">{bundle['arch_label']}</div></div>
-  <div class="stat"><div class="k">{t['classes']}</div><div class="v">{len(bundle['classes'])} classes</div></div>
-  <div class="stat"><div class="k">Validation F1</div><div class="v">{f"{bundle['val_f1']:.3f}" if bundle.get('val_f1') is not None else "n/a"}</div></div>
+  <div class="stat"><div class="k">{t['classes']}</div><div class="v">{len(bundle['classes'])}</div></div>
+  <div class="stat"><div class="k">Validation F1</div><div class="v">{val_f1}</div></div>
 </div>""",
         unsafe_allow_html=True,
     )
+
+    steps_slot = st.empty()
 
     left, right = st.columns([1.0, 1.0], gap="large")
     with left:
@@ -599,7 +796,7 @@ def render_skin_tab(t: dict, bundle: dict | None):
             )
         st.markdown("<div style='height:0.45rem'></div>", unsafe_allow_html=True)
         predict = st.button(t["predict"], type="primary", use_container_width=True, disabled=(image is None))
-        st.caption("Tip: use a close, well-lit image of the affected skin area.")
+        st.caption(t["tip"])
 
     with right:
         st.markdown(f"<div class='section-label'>{t['result_label']}</div>", unsafe_allow_html=True)
@@ -609,13 +806,15 @@ def render_skin_tab(t: dict, bundle: dict | None):
             st.session_state["skin_result_name"] = up.name if up else ""
 
         result = st.session_state.get("skin_result")
-        if result and image is not None:
+        has_result = bool(result and image is not None)
+        if has_result:
             conf_pct = result["conf"] * 100
             st.markdown(
                 f"""<div class="result-wrap">
   <div class="result-top">{t['analyzed']}</div>
-  <div class="muted" style="margin-bottom:0.2rem;">{t['top_match']}</div>
+  <div class="muted">{t['top_match']}</div>
   <div class="result-name">{result['label']}</div>
+  {confidence_badge(t, result['conf'])}
   <div class="result-sub">{t['confidence']}</div>
   <div class="conf-row">
     <div class="conf-track"><div class="conf-fill" style="width:{conf_pct:.2f}%"></div></div>
@@ -627,26 +826,95 @@ def render_skin_tab(t: dict, bundle: dict | None):
                 unsafe_allow_html=True,
             )
         elif image is not None:
+            body = t["image_ready_body"].format(n=len(bundle["classes"]))
             st.markdown(
-                f"""<div class="result-wrap" style="display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;">
-  <div style="width:60px;height:60px;border-radius:18px;background:#F1ECFF;color:#7C3AED;display:flex;align-items:center;justify-content:center;font-size:1.3rem;font-weight:800;margin-bottom:0.9rem;border:1px solid #E4DAFF;">Go</div>
-  <div style="font-weight:800;color:#2E2842;font-size:1rem;margin-bottom:0.3rem;">Image ready</div>
-  <div class="muted" style="max-width:300px;">Click <strong>Analyze image</strong> to get class probabilities for {len(bundle['classes'])} conditions.</div>
+                f"""<div class="result-wrap result-center">
+  <div class="result-icon go">Go</div>
+  <div style="font-weight:800;color:#2E2842;font-size:1rem;margin-bottom:0.3rem;">{t['image_ready_title']}</div>
+  <div class="muted" style="max-width:300px;">{body}</div>
 </div>""",
                 unsafe_allow_html=True,
             )
         else:
             st.markdown(
-                f"""<div class="result-wrap" style="display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;">
-  <div style="width:60px;height:60px;border-radius:18px;background:#F6F4FA;color:#8B87A0;display:flex;align-items:center;justify-content:center;font-size:1.4rem;font-weight:800;margin-bottom:0.9rem;border:1px solid #ECE8F3;">?</div>
+                f"""<div class="result-wrap result-center">
+  <div class="result-icon wait">?</div>
   <div style="font-weight:800;color:#5B566D;font-size:1rem;margin-bottom:0.3rem;">{t['awaiting']}</div>
   <div class="muted" style="max-width:300px;">{t['no_image']}</div>
 </div>""",
                 unsafe_allow_html=True,
             )
 
+    steps_slot.markdown(stepper_html(t, image is not None, has_result), unsafe_allow_html=True)
+
     st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
     st.caption(t["disclaimer_skin"])
+
+
+def build_forecast_chart(res: dict):
+    """Static (non-zoomable) chart with thick lines, visible points and end labels."""
+    c_actual, c_fc, c_ink = "#6D28D9", "#F59E0B", "#1F1B2E"
+    hist = res["history"].rename(columns={"Close": "Price"}).assign(Type="Actual")
+    fc = res["forecast"].rename(columns={"Predicted_Close": "Price"}).assign(Type="Forecast")
+    hist["Date"] = pd.to_datetime(hist["Date"])
+    fc["Date"] = pd.to_datetime(fc["Date"])
+    # start the forecast line from the last actual point so the two lines connect
+    lines = pd.concat([hist, hist.tail(1).assign(Type="Forecast"), fc], ignore_index=True)
+
+    lo = float(min(hist["Price"].min(), fc["Price"].min()))
+    hi = float(max(hist["Price"].max(), fc["Price"].max()))
+    pad = max((hi - lo) * 0.12, 1.0)
+    y_scale = alt.Scale(domain=[lo - pad, hi + pad], zero=False, nice=True)
+
+    color = alt.Color(
+        "Type:N",
+        scale=alt.Scale(domain=["Actual", "Forecast"], range=[c_actual, c_fc]),
+        legend=alt.Legend(orient="top-left", title=None, labelFontSize=14, labelFontWeight=700,
+                          symbolType="stroke", symbolStrokeWidth=5, symbolSize=500, padding=8),
+    )
+    x_enc = alt.X("Date:T", title=None, axis=alt.Axis(format="%b %d", labelFontSize=13, labelColor=c_ink,
+                                                     tickCount=8, grid=False, domainColor="#CFC7E6"))
+    y_enc = alt.Y("Price:Q", title="Price (USD)", scale=y_scale,
+                  axis=alt.Axis(format="$.0f", labelFontSize=13, titleFontSize=13, labelColor=c_ink,
+                                titleColor=c_ink, gridColor="#ECE8F5", domain=False, tickCount=7))
+
+    line_layer = alt.Chart(lines).mark_line(strokeWidth=4, strokeCap="round", strokeJoin="round").encode(
+        x=x_enc, y=y_enc, color=color,
+        strokeDash=alt.StrokeDash("Type:N", scale=alt.Scale(domain=["Actual", "Forecast"], range=[[1, 0], [9, 6]]), legend=None),
+    )
+    tip = [alt.Tooltip("Date:T", title="Date", format="%b %d, %Y"), alt.Tooltip("Price:Q", title="Price", format="$,.2f")]
+    fc_points = alt.Chart(fc).mark_point(filled=True, size=70, stroke="white", strokeWidth=1.5, opacity=1).encode(
+        x="Date:T", y="Price:Q", color=color, tooltip=tip)
+    hist_hover = alt.Chart(hist).mark_point(size=90, opacity=0).encode(x="Date:T", y="Price:Q", tooltip=tip)
+
+    last_actual = hist.tail(1)
+    last_fc = fc.tail(1)
+    divider = alt.Chart(last_actual).mark_rule(strokeDash=[4, 4], color="#9A92B5", strokeWidth=1.5).encode(x="Date:T")
+    dot_a = alt.Chart(last_actual).mark_point(filled=True, size=190, color=c_actual, stroke="white", strokeWidth=2.5).encode(x="Date:T", y="Price:Q")
+    dot_f = alt.Chart(last_fc).mark_point(filled=True, size=190, color=c_fc, stroke="white", strokeWidth=2.5).encode(x="Date:T", y="Price:Q")
+    lab_a = alt.Chart(last_actual).mark_text(align="right", dx=-12, dy=-16, fontSize=14, fontWeight=800, color=c_actual).encode(
+        x="Date:T", y="Price:Q", text=alt.Text("Price:Q", format="$,.2f"))
+    lab_f = alt.Chart(last_fc).mark_text(align="right", dx=-4, dy=-16, fontSize=14, fontWeight=800, color="#B45309").encode(
+        x="Date:T", y="Price:Q", text=alt.Text("Price:Q", format="$,.2f"))
+
+    chart = alt.layer(divider, line_layer, hist_hover, fc_points, dot_a, dot_f, lab_a, lab_f).properties(height=400)
+    return chart.configure_view(strokeWidth=0).configure(background="transparent")
+
+
+def forecast_table_html(res: dict) -> str:
+    last = res["last_price"]
+    rows = []
+    for d, p in zip(pd.to_datetime(res["forecast"]["Date"]), res["forecast"]["Predicted_Close"]):
+        chg = (float(p) / last - 1) * 100
+        cls = "up" if chg >= 0 else "down"
+        rows.append(
+            f"<tr><td class='d'>{d.strftime('%a, %b %d')}</td><td class='p'>${float(p):,.2f}</td>"
+            f"<td class='c {cls}'>{chg:+.2f}%</td></tr>"
+        )
+    return (
+        "<div class='fc-wrap'><table class='fc-table'><thead><tr><th>Date</th><th>Predicted close</th><th>vs last</th></tr></thead>"
+        f"<tbody>{''.join(rows)}</tbody></table></div>"
+    )
 
 
 def render_stock_tab(t: dict, bundle: dict | None):
@@ -682,12 +950,12 @@ def render_stock_tab(t: dict, bundle: dict | None):
         st.session_state["forecast_done"] = False
     if run or not st.session_state["forecast_done"]:
         try:
-            with st.spinner("Running forecast..."):
+            with st.spinner(t["running"]):
                 res = forecast_stock(bundle)
             st.session_state["forecast_res"] = res
             st.session_state["forecast_done"] = True
         except Exception as e:
-            st.error(f"Forecast failed: {e}")
+            st.error(f"{t['failed']}: {e}")
 
     res = st.session_state.get("forecast_res")
     if not res:
@@ -703,30 +971,20 @@ def render_stock_tab(t: dict, bundle: dict | None):
     delta_next = res["next_price"] - res["last_price"]
     c2.metric(t["next_day"], f"${res['next_price']:.2f}", delta=f"{delta_next:+.2f}")
     change = (res["horizon_price"] / res["last_price"] - 1) * 100
-    c3.metric(t["horizon"], f"{change:+.2f}%", delta=f"${res['horizon_price']-res['last_price']:+.2f}")
+    c3.metric(t["horizon"], f"{change:+.2f}%", delta=f"${res['horizon_price'] - res['last_price']:+.2f}")
     rmse = res.get("rmse")
     base = res.get("baseline_rmse")
     rmse_txt = "n/a" if rmse is None else f"{rmse:.2f}" + ("" if base is None else f" / {base:.2f}")
     c4.metric(t["rmse"], rmse_txt)
 
-    st.caption(f"{t['source']}: {res['source']}  ·  Data: {res['data_source']}  ·  Ticker: {STOCK_TICKER}")
+    st.caption(f"{t['source']}: {res['source']}  ·  {t['data']}: {res['data_source']}  ·  {t['ticker']}: {STOCK_TICKER}")
 
-    chart_col, table_col = st.columns([1.35, 0.65], gap="large")
-    with chart_col:
-        st.markdown(f"<div class='section-label'>{t['chart']}</div>", unsafe_allow_html=True)
-        chart_df = pd.concat([
-            res["history"].rename(columns={"Close": "Price"}).assign(Type="Actual"),
-            res["forecast"].rename(columns={"Predicted_Close": "Price"}).assign(Type="Forecast"),
-        ], ignore_index=True)
-        chart_df["Date"] = pd.to_datetime(chart_df["Date"])
-        st.line_chart(chart_df, x="Date", y="Price", color="Type", height=390)
-    with table_col:
-        st.markdown(f"<div class='section-label'>{t['table']}</div>", unsafe_allow_html=True)
-        out = res["forecast"].copy()
-        out["Date"] = pd.to_datetime(out["Date"]).dt.strftime("%Y-%m-%d")
-        out["Predicted_Close"] = out["Predicted_Close"].map(lambda v: round(float(v), 2))
-        out = out.rename(columns={"Predicted_Close": "Predicted close (USD)"})
-        st.dataframe(out, use_container_width=True, hide_index=True, height=390)
+    st.markdown(f"<div class='section-label'>{t['chart']}</div>", unsafe_allow_html=True)
+    st.altair_chart(build_forecast_chart(res), use_container_width=True, theme=None)
+
+    st.markdown("<div style='height:0.8rem'></div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='section-label'>{t['table']}</div>", unsafe_allow_html=True)
+    st.markdown(forecast_table_html(res), unsafe_allow_html=True)
 
     st.caption(t["disclaimer_stock"])
 
@@ -749,7 +1007,7 @@ def main():
 
     render_hero(t)
 
-    tab_skin, tab_stock = st.tabs([t["skin_tab"], t["stock_tab"]])
+    tab_skin, tab_stock = st.tabs([t['skin_tab'], t['stock_tab']])
     with tab_skin:
         render_skin_tab(t, skin_bundle)
     with tab_stock:
